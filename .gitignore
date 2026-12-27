@@ -1,2 +1,5 @@
 .idea/
-
+/samples/
+.venv/
+/out/
+__pycache__/

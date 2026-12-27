@@ -12,6 +12,16 @@ Initial commit, we got a long way to go.  Please feel free to help.
 run with:<br>
 `python3 wolfenhelper.py`
 
+## castlemap.py (2026)
+
+Headless reader for the `CASTLE` save: prints every room's exits, chests (contents and lock time),
+doors (which keys they need), guards and what they carry, and can draw all five floors.
+
+`python3 castlemap.py /path/to/CASTLE --png map.png` (drawing needs Pillow)
+
+The file format, as recovered from the game executable, is written up in `docs/FORMAT.md`.
+`re/exe.py` is the small disassembly helper used for that (needs capstone).
+
 ## dosbox / dosbox-x sample config
 in dosbox_settings/ :<br>
 - dosbox.conf goes in my home directory and mounts the dosbox directory as c: in DOS

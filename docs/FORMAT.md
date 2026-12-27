@@ -1,0 +1,107 @@
+# Castle Wolfenstein (DOS) — `CASTLE` file format
+
+Worked out from saved games and from a disassembly of `CW.EXE` (83,840 bytes, built with
+"MS-C V 1.04"). **Confirmed** = read out of the code. **Observed** = inferred from save files only.
+Addresses like `0x10C4` are offsets into the load image (file offset − 0x200); the data segment
+starts at image `0xA270`.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `CASTLE` | The saved game: 0x3FF4 bytes = 64 records of 0x100 bytes, less 12. Record 0 is the header, records 1–60 are rooms, 61–63 are leftovers. |
+| `SEKTOR` | 63 room templates in the same record layout. A new castle deals these out to the 60 rooms. |
+| `BACKUP` | The castle as generated, written when a new castle is made. |
+
+In memory the whole file sits at `DS:0x2BD`, the header is copied to `DS:0x182`, and the room the
+player is in is copied to `DS:0x82` (routine `0xEC8`). So code that reads `[0xCB]` is reading
+room byte 0x49, and `[0x1C9]` is header byte 0x47.
+
+## Header (record 0)
+
+Every byte the game reads or writes is listed; the rest are never touched by the code.
+
+| Offset | Meaning | |
+|---|---|---|
+| 0x00–0x3F | leftover wall grid of template 0; never used | confirmed |
+| 0x40 | room the player is in | confirmed |
+| 0x41 | direction the player is moving (0 = standing) | confirmed |
+| 0x42 | direction the gun is aimed (0 = holstered) | confirmed |
+| 0x43 | player position, as a cell index (row×8 + col) | confirmed |
+| 0x44, 0x45 | player screen x, y | confirmed |
+| 0x46 | animation step counter | confirmed |
+| 0x47 | bullets (max 10) | confirmed |
+| 0x48 | grenades (max 3) | confirmed |
+| 0x49 | wearing a uniform | confirmed |
+| 0x4A | wearing a bulletproof vest | confirmed |
+| 0x4B | **aim**: a shot hits when a random byte is ≤ this. Set to a random value ≥ 0x80 with each new castle; food adds 1, alcohol cuts it to ¾. | confirmed |
+| 0x4C | short countdown after firing | confirmed |
+| 0x4D | trail clock (see 0x80) | confirmed |
+| 0x4F | count of room changes | confirmed |
+| 0x51 | seconds left on the current action (search, unlock, take) | confirmed |
+| 0x52 | object slot being acted on | confirmed |
+| 0x53–0x57 | grenade in flight: cell, direction / fuse, screen x, y, and the room it is in (it can pass into the next room) | confirmed |
+| 0x58 | room number, written on entry and never read | confirmed |
+| 0x59 | **keys held, one bit per key (8 keys)** | confirmed |
+| 0x5A | cell where the player entered the room; pursuers appear here | confirmed |
+| 0x6C | number of times the war plans have been taken (non-zero = holding them) | confirmed |
+| 0x6D | rank score; rank = score >> 5 (Private … Field Marshal) | confirmed |
+| 0x6F | game state: 0 playing, 1 castle just generated, 0x40 caught or killed, 0x50 blown up, 0x60 escaped, 0xFF during start-up | 0x50, 0x60, 0xFF from context |
+| 0x70–0x7F | **pursuit queue**: four 4-byte entries for SS men following the player between rooms — room-change count when they set off, delay, bullets, grenades | confirmed |
+| 0x80–0xC7 | **the player's trail** in the current room, one byte per cell holding the trail clock when the player last stood there. Alerted guards walk toward the freshest stamp. Cleared on every room change. | confirmed |
+| 0xC0 + room | order in which rooms were entered (overlaps the tail of the trail area for low room numbers) | confirmed |
+
+## Room record
+
+| Offset | Meaning | |
+|---|---|---|
+| 0x00–0x47 | 9 rows × 8 columns of cells, index = row×8 + col. Bits: 1 left wall, 2 right, 4 top, 8 bottom, 0x10 stairs. | confirmed |
+| 0x49 | room to the **west** (0 = none) | confirmed |
+| 0x4A | room to the **east**; 0x7F = the escape exit (room 54) | confirmed |
+| 0x4B | room to the **north** | confirmed |
+| 0x4C | room to the **south** | confirmed |
+| 0x4D | room the **stairs** lead to | confirmed |
+| 0x4E | visit counter | confirmed |
+| 0x50 | `SEKTOR` template this room was built from | confirmed |
+| 0x48, 0x4F, 0x51–0x7F | **junk the game never reads.** Templates 5–10 carry leftovers from the Apple II original here: 6502 machine code and, in template 9, the Apple DOS command table (`…INT BSAVE BLOAD BRUN VERIFY`). `SEKTOR` is literally a copy of Apple disk sectors. | confirmed |
+| 0x80–0xFF | eight 16-byte object slots | |
+
+**Sealing.** Rooms are stored with every opening and staircase their template has. On entry
+(routine `0x10C4`) the game walls up each whole side that has no neighbour and removes the stairs
+if 0x4D is 0. Apply the same rule to draw an unvisited room correctly.
+
+**Layout.** Floors are plain grids, numbered left to right, bottom row first: room 1 | 2–10
+(3 wide) | 11–35 (5 wide) | 36–51 (4 wide) | 52–60 (3 wide). East is always room+1 and north is
+room+width where a link exists. The link table is the same in every castle.
+
+## Object slots
+
+Byte 0 is the type, byte 1 the position as a cell index (row = (b & 0x78) >> 3, col = b & 7 —
+confirmed, routine `0x109E`).
+
+| Type | Fields |
+|---|---|
+| 0x10 guard, 0x20 SS, 0x40 body | 1 current cell · 2 direction of travel · 4, 5 the two cells the guard patrols between (the game picks the longest straight run from where he stands, routine `0x2B9C`) · 6 has a vest · 7 bullets · 8 grenades · 9 keys carried (bit mask) · 10 bit 0: held up at gunpoint · 11 low nibble = another slot he is dealing with, high nibble = how far along (partly understood) · 12 flags: 0x80 alerted and will follow you out of the room, 0x10 shot · 13, 14 screen x, y (x = col×4 + 6, y = row×2 + 3). Searching swaps your bullets for his if he has more, takes one grenade, and ORs his keys into header 0x59. |
+| 0x30 chest | 2 contents (below; 0 = empty) · 3 quantity · 4 seconds to unlock (0 = unlocked) · 5 0xFF while being emptied |
+| 0x50 door | 2 key bits still needed · 3 shut flag (0 = open) · 4 original key bits. Keys open it only if you hold **every** bit; each shot at the lock knocks out a random selection of bits. It spans two rows (the cell and the cell below). |
+| 0x70 spare guard | A complete guard record (position, direction, patrol cells, screen position) with a type no code path handles — every switch on the type covers only 0x00–0x50. One sits in slot 4 of every template. It is never drawn, moved or converted, so it has no effect on play. |
+
+**New castle (routines `0x4426`–`0x47A3`).** Rooms 1–60 are each swapped with a random other record
+(1–62), every byte except the exit table 0x49–0x4D. Guards get random bullets (0–10), keys and
+grenades (0, 1 or 2); every second guard may become SS with a chance that rises with rank. Chest
+contents cycle through the item list so the war plans appear exactly once, with random quantity
+and lock time. Guards in rooms 2–10 are then moved into free slots of rooms 52–60, which thins the
+second floor and packs the top one. In room 1 any SS are demoted to ordinary guards.
+
+Chest contents and the seconds needed to take them (tables at `DS:0x961E` and `DS:0x963E`):
+
+| # | Item | s | # | Item | s |
+|---|---|---|---|---|---|
+| 1, 9 | bullets | 3 | 6 | schnapps | 18 |
+| 2, 10 | grenades | 3 | 7 | bratwurst | 22 |
+| 3, 11 | uniform | 10 | 8 | sauerkraut | 24 |
+| 4, 12 | bulletproof vest | 7 | 13 | liebfraumilch | 15 |
+| 5 | medals | 2 | 14 | cannonballs | 50 |
+| 15 | **war plans** | 2 | | | |
+
+Taking bullets tops you up to 10 and subtracts what you took from the chest's quantity.
