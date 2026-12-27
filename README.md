@@ -21,6 +21,8 @@ doors (which keys they need), guards and what they carry, and can draw all five 
 
 The file format, as recovered from the game executable, is written up in `docs/FORMAT.md`.
 `re/exe.py` is the small disassembly helper used for that (needs capstone).
+`re/cgapix.py` turns the title and escape pictures into PNGs, and `re/vocab.py` writes the
+game's speech out as WAV files.
 
 ## dosbox / dosbox-x sample config
 in dosbox_settings/ :<br>

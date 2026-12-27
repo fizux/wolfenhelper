@@ -37,7 +37,22 @@ class Castle:
         '''
 
         # handle walls and stairs
-        element = self.data[0x0100 * room_num + 0x08 * row + col]
+        base = 0x0100 * room_num
+        element = self.data[base + 0x08 * row + col]
+        # The game walls up every side with no neighbouring room, and removes the stairs when
+        # they lead nowhere, the first time a room is entered (see docs/FORMAT.md). Do the same
+        # here so unvisited rooms are drawn the way they will look.
+        west, east, north, south, stairs = self.data[base + 0x49: base + 0x4E]
+        if col == 0 and not west:
+            element |= 0x01
+        if col == 7 and not east:
+            element |= 0x02
+        if row == 0 and not north:
+            element |= 0x04
+        if row == 8 and not south:
+            element |= 0x08
+        if not stairs:
+            element &= 0xEF
 
         if element & 0x01:  # draw left wall
             canvas.create_line(1, 1, 1, 10, fill="red", width=2)
@@ -51,7 +66,7 @@ class Castle:
         if element & 0x08:  # draw bottom wall
             canvas.create_line(1, 10, 20, 10, fill="red", width=2)
 
-        if element & 0x10 and room_num in [1, 2, 9, 34, 13, 36, 49, 58]:
+        if element & 0x10:
             ''' draw stairs if appropriate
             all rooms are generated with stairs until you get there
             once you enter a room that shouldn't have stairs, the game cleans up
@@ -67,11 +82,11 @@ class Castle:
         # handle items, doors, and bad guys
         item_list = [self.data[0x100 * room_num + 0x10 * x: 0x100 * room_num + 0x10 * (x+1)] for x in range(0x08, 0x10)]
         for item in item_list:
-            item_XYlocation = item[1]
-            item_Ylocation = (item_XYlocation // 0x10) % 0x05  # first digit, can be 0-4
-            item_Xlocation = (item_XYlocation % 0x10) % 0x08  # second digit, can be 0-7 -- sometimes 0x0B, 0x0C
+            # position is a cell index: row * 8 + column (confirmed in the disassembly)
+            item_Ylocation = (item[1] & 0x78) >> 3
+            item_Xlocation = item[1] & 0x07
 
-            if item_Xlocation == col and 2 * item_Ylocation == row:
+            if item_Xlocation == col and item_Ylocation == row:
                 item_type = item[0]
                 fill = None
                 chest_contents = None
@@ -86,25 +101,20 @@ class Castle:
                     chest_contents = item[0x02]
                 elif item_type == 0x40:  # body
                     fill = "brown"
-                elif item_type == 0x50:  # door # todo: display doors
+                elif item_type == 0x50:  # door; byte 3 is non-zero while it is shut
+                    fill = "orange" if item[0x03] else None
+                elif item_type == 0x70:     # a spare guard record the game never uses
                     pass
-                elif item_type == 0x70:     # no idea what this is; might have to do with generating
-                    pass                    # SS bad guys that chase you between rooms # todo: figure out item=0x70
 
                 if fill:
                     canvas.create_rectangle(3, 3, 18, 9, fill=fill)
                 if chest_contents:
                     chest_text = None
-                    if chest_contents in [0x01, 0x09]:
-                        chest_text = "B"
-                    elif chest_contents in [0x02, 0x0a]:
-                        chest_text = "G"
-                    elif chest_contents in [0x03, 0x0b]:
-                        chest_text = "U"
-                    elif chest_contents in [0x04, 0x0c]:
-                        chest_text = "V"
-                    elif chest_contents == 0x0F:
-                        chest_text = "WP"
+                    # B bullets, G grenades, U uniform, V vest, M medals, S schnapps, Br bratwurst,
+                    # Sk sauerkraut, L liebfraumilch, C cannonballs, WP war plans
+                    chest_text = {0x01: "B", 0x09: "B", 0x02: "G", 0x0a: "G", 0x03: "U", 0x0b: "U",
+                                  0x04: "V", 0x0c: "V", 0x05: "M", 0x06: "S", 0x07: "Br", 0x08: "Sk",
+                                  0x0d: "L", 0x0e: "C", 0x0f: "WP"}.get(chest_contents)
 
                     if chest_text:
                         canvas.create_text(10, 5, text=chest_text, fill="white", font=("Times", -14))
@@ -161,8 +171,6 @@ class Castle:
                         vest_rooms.append(i)
                     elif chestitem == 0x0F:
                         warplans_rooms.append(i)
-                    elif chestitem >= 0x0F:
-                        print("Room {0} has unknown item: {1}.".format(i, chestitem))
 
         msg += "Rooms with bullets: {}\n".format(bullet_rooms)
         msg += "Rooms with grenades: {}\n".format(grenade_rooms)
@@ -360,7 +368,7 @@ class MainWindow(tk.Tk):
         CheatMenu.add_command(label="Steal War Plans", command=self.steal_warplans)
 
         HelpMenu = tk.Menu(menubar, tearoff=0)
-        menubar.add_cascade(label="Help", menu=CheatMenu)
+        menubar.add_cascade(label="Help", menu=HelpMenu)
         HelpMenu.add_command(label="Controls", command=self.do_nothing) # todo: implement msgbox with controls
         HelpMenu.add_command(label="Project Info", command=self.do_nothing)  # todo: implement msgbox with info
         HelpMenu.add_command(label="Legend", command=self.do_nothing)  # todo: msgbox w/ room object colors

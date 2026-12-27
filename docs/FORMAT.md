@@ -215,6 +215,49 @@ Schnapps and liebfraumilch cut your aim to three quarters. Cannonballs are too h
 
 The score is held between 16 and 240; every 32 points is a rank.
 
-**Speed.** The game never reads the clock. Every pause is a counted empty loop (`0x4910`), and the
-"seconds" on chests and searches are loop counts too, so everything scales with processor speed.
-The timer chip is touched only to pitch the speaker.
+**Speed.** Nothing is paced by the clock. Every pause is a counted empty loop (`0x4910`), and the
+"seconds" on chests and searches are passes of the main loop (one per turn of guard movement), so
+everything scales with processor speed. The timer chip is programmed only to pitch the speaker.
+The one thing the game reads from the clock is the low byte of the BIOS tick count, as a source
+of randomness (`0x3A1`).
+
+**Moving and acting (`0x7341` main loop, `0x66AC`).** You are two cells tall. You are stopped by
+walls, shut doors, intact chests, guards and SS. **You walk straight over bodies**, and so do
+bullets — bodies block only guards. The space bar acts on whatever is in your own cells, or
+failing that on whatever your gun points at. Moving, re-aiming or firing cancels an action in
+progress.
+
+## The other files
+
+| File | Format |
+|---|---|
+| `TITLEPIX`, `ESCPIX1`, `ESCPIX2` | Raw CGA 320×200 four-colour screens, 16,384 bytes: even lines at offset 0, odd lines at 0x2000. `ESCPIX1` is shown when you escape **with** the plans (the briefcase is on his knee), `ESCPIX2` without (`0x41FE`). `re/cgapix.py` converts them to PNG. |
+| `WOLF.CHR` | 128 tiles of 8×8 one-bit pixels: the guards, chests, walls and so on, installed as the upper half of the BIOS graphics character set and drawn as text. |
+| `VOCAB` | The speech: 12 phrases as speaker flip intervals. `re/vocab.py` lists them and writes WAV files. |
+| `DEMOFILE` | A castle file used by the demo. |
+| `DEMODATA` | 5,000 bytes: 500 wait counts, 500 keystrokes (0xFF ends the demo), then 4,000 bytes that replace the clock as the randomness source, so the demo replays identically (`0x12DD`, `0x6157`). |
+| `DEMOMESG`, `PRESSER` | Block-letter banners, 32 bytes per row, each nibble one block: "LOADING DEMO" and "PRESS ENTER TO BEGIN". |
+| `CTRLS` | 48 bytes of keyboard / joystick settings. |
+
+**Template numbers.** After `SEKTOR` is read, the game writes each record's own number into its
+byte 0x50 (`0x11BA`); that stamp then travels with the record through the shuffle.
+
+**Speech (`0x71E1`).** Each phrase is queued by a letter. Before it, the game queues which object
+slot is speaking; that picks one of five playback delays (table at `DS:0x9E9A`), so different
+guards have differently pitched voices. A record is: the file offset of the next record's id
+(0 ends the chain), the id (the letter with its top bit set), then run lengths — wait about
+(n+2)/2 delay loops and flip the speaker; 0xFE waits without flipping; 0xFF ends the phrase.
+
+| Letter | When it plays |
+|---|---|
+| H | a guard sees you and raises the alarm |
+| A | a guard you were holding up is released |
+| K | a guard puts his hands up |
+| F | a guard fires while other guards are in the room |
+| C | an alerted guard within five cells as you leave the room; also in the caught ending |
+| P | an SS man sets off after you as you leave |
+| S | a pursuing SS man walks in |
+| W | a patrolling SS man walks in; you try to search a guard who is not held up; an SS man survives a hit |
+| D | you are caught; you are shot dead |
+| U | the caught ending |
+| E, Y | the two death cries of a guard |
