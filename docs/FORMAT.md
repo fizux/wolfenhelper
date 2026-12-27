@@ -47,7 +47,7 @@ Every byte the game reads or writes is listed; the rest are never touched by the
 | 0x6C | number of times the war plans have been taken (non-zero = holding them) | confirmed |
 | 0x6D | rank score; rank = score >> 5 (Private … Field Marshal) | confirmed |
 | 0x6F | game state: 0 playing, 1 castle just generated, 0x40 caught or killed, 0x50 blown up, 0x60 escaped, 0xFF during start-up | 0x50, 0x60, 0xFF from context |
-| 0x70–0x7F | **pursuit queue**: four 4-byte entries for SS men following the player between rooms — room-change count when they set off, delay, bullets, grenades | confirmed |
+| 0x70–0x7F | **pursuit queue**: four 4-byte entries for SS men following the player between rooms — the room-change count they have reached, ticks until their next move, bullets, grenades (see *Pursuit*) | confirmed |
 | 0x80–0xC7 | **the player's trail** in the current room, one byte per cell holding the trail clock when the player last stood there. Alerted guards walk toward the freshest stamp. Cleared on every room change. | confirmed |
 | 0xC0 + room | order in which rooms were entered (overlaps the tail of the trail area for low room numbers) | confirmed |
 
@@ -81,8 +81,8 @@ confirmed, routine `0x109E`).
 
 | Type | Fields |
 |---|---|
-| 0x10 guard, 0x20 SS, 0x40 body | 1 current cell · 2 direction of travel · 4, 5 the two cells the guard patrols between (the game picks the longest straight run from where he stands, routine `0x2B9C`) · 6 has a vest · 7 bullets · 8 grenades · 9 keys carried (bit mask) · 10 bit 0: held up at gunpoint · 11 low nibble = another slot he is dealing with, high nibble = how far along (partly understood) · 12 flags: 0x80 alerted and will follow you out of the room, 0x10 shot · 13, 14 screen x, y (x = col×4 + 6, y = row×2 + 3). Searching swaps your bullets for his if he has more, takes one grenade, and ORs his keys into header 0x59. |
-| 0x30 chest | 2 contents (below; 0 = empty) · 3 quantity · 4 seconds to unlock (0 = unlocked) · 5 0xFF while being emptied |
+| 0x10 guard, 0x20 SS, 0x40 body | A standing guard is two cells tall: he fills his cell and the one below. A body fills one cell — when a guard dies his position moves down a row to the floor cell. · 1 current cell · 2 direction of travel · 4, 5 the two cells the guard patrols between (the game picks the longest straight run from where he stands, routine `0x2B9C`) · 6 has a vest · 7 bullets · 8 grenades · 9 keys carried (bit mask) · 10 bit 0: held up at gunpoint · 11 low nibble = another slot he is dealing with, high nibble = how far along (partly understood) · 12 flags: 0x80 alerted (he hunts you along your trail; an SS man will also follow you out of the room — an ordinary guard never does), 0x10 already raised the alarm · 13, 14 screen x, y (x = col×4 + 6, y = row×2 + 3). Searching swaps your bullets for his if he has more, takes one grenade, and ORs his keys into header 0x59. |
+| 0x30 chest (one cell) | 2 contents (below; 0 = empty) · 3 quantity · 4 seconds to unlock (0 = unlocked) · 5 0xFF while being emptied |
 | 0x50 door | 2 key bits still needed · 3 shut flag (0 = open) · 4 original key bits. Keys open it only if you hold **every** bit; each shot at the lock knocks out a random selection of bits. It spans two rows (the cell and the cell below). |
 | 0x70 spare guard | A complete guard record (position, direction, patrol cells, screen position) with a type no code path handles — every switch on the type covers only 0x00–0x50. One sits in slot 4 of every template. It is never drawn, moved or converted, so it has no effect on play. |
 
@@ -105,3 +105,47 @@ Chest contents and the seconds needed to take them (tables at `DS:0x961E` and `D
 | 15 | **war plans** | 2 | | | |
 
 Taking bullets tops you up to 10 and subtracts what you took from the chest's quantity.
+
+## Movement, bodies and pursuit
+
+All of this is read from the code (routines `0x274D`, `0x4931`, `0x4A1D`, `0x4AAE`, `0x4BD2`,
+`0x4C57`, `0x4CB5`, `0x4FF4`, `0x2DF9`).
+
+**Occupancy.** A table at `DS:0x4AF1`, one byte per cell, holds the slot number of whatever stands
+there (not saved; rebuilt when a room is drawn). Guards, SS, chests, shut doors and **bodies** all
+claim cells. A guard may step only into a cell where both the target and the cell below it are free,
+so nothing in the room — guard or SS — can walk through a body, and a body lying in a corridor
+seals it for as long as you stay.
+
+**Ordinary guards never leave their room.** When you walk out, an alerted guard within five cells
+only shouts.
+
+**SS follow.** When you leave a room, every SS man who is alerted and still has bullets is lifted
+out of the room and put in the pursuit queue (header 0x70, four places; a fifth stays behind).
+Where he was standing and what was in his way do not matter — which is why a body that held him
+back in the room does not stop him once you are gone. The queue entry records:
+
+1. the room-change count at that moment (header 0x4F),
+2. a delay of twice his distance from you, in game ticks,
+3. his bullets and grenades.
+
+He does not know which rooms you went through; he counts doorways. Each time his delay runs out
+he advances one room change and, if he is still behind, waits another 25 ticks for the next one.
+When his count catches up with yours he walks in **at the cell where you entered** (header 0x5A)
+as a fresh SS man with his saved bullets and grenades, already alerted, with a new random set of
+keys. So hopping back and forth through a doorway costs him 25 ticks per hop, however short the
+hop was — that is the window in which he seems confused.
+
+He cannot enter while you stand on the entry cell or directly above or below it, or while that
+cell or the one below is occupied, or while all eight object slots are in use. The game retries
+every tick.
+
+**Guards are moved off the doorway.** When you enter a room, any guard standing on your entry cell
+(or just above or below it) is moved to a random free cell.
+
+**Patrols in empty rooms.** The game counts how many rooms in a row you have entered that held no
+living guard (bodies do not count). Once that count passes four, every tick has a small and growing
+chance of a new SS man — 10 bullets, 3 grenades — walking in at your entry cell. The count resets
+when he appears or when you enter a room with a living guard.
+
+**New castle, room 1.** Any SS in the first room are demoted to ordinary guards.

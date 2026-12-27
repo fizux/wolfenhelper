@@ -94,7 +94,7 @@ class Castle:
         self.uniform, self.vest = bool(h[0x49]), bool(h[0x4A])
         self.keys, self.plans, self.rank_score = h[0x59], h[0x6C], h[0x6D]
         self.accuracy, self.state = h[0x4B], h[0x6F]
-        # up to four SS men following the player from room to room: (rooms behind, delay, bullets, grenades)
+        # up to four SS men following the player from room to room: (room-change count, delay, bullets, grenades)
         self.pursuers = [tuple(h[0x70 + 4 * i:0x74 + 4 * i]) for i in range(4) if h[0x70 + 4 * i]]
         self.rooms = {n: Room(n, h[n * RECORD:(n + 1) * RECORD]) for n in range(1, 61)}
 
@@ -197,7 +197,8 @@ class Castle:
                                 fill=(0, 0, 0))
                     elif o.kind in (GUARD, SS, BODY):
                         fill = {GUARD: (80, 120, 255), SS: (240, 240, 240), BODY: (130, 95, 70)}[o.kind]
-                        dr.ellipse([ox + cw // 2 - 6, oy + 2, ox + cw // 2 + 6, oy + ch - 2], fill=fill)
+                        tall = 1 if o.kind == BODY else 2     # a standing guard fills two cells
+                        dr.ellipse([ox + cw // 2 - 6, oy + 2, ox + cw // 2 + 6, oy + tall * ch - 2], fill=fill)
                         if o.keys:
                             dr.text((ox + cw // 2 - 3, oy + 3), 'k', fill=(0, 0, 0))
                 label = '%d' % n + ('' if not r.stairs else '   stairs to %d' % r.stairs)
