@@ -46,7 +46,7 @@ Every byte the game reads or writes is listed; the rest are never touched by the
 | 0x5A | cell where the player entered the room; pursuers appear here | confirmed |
 | 0x6C | number of times the war plans have been taken (non-zero = holding them) | confirmed |
 | 0x6D | rank score; rank = score >> 5 (Private … Field Marshal) | confirmed |
-| 0x6F | game state: 0 playing, 1 castle just generated, 0x40 caught or killed, 0x50 blown up, 0x60 escaped, 0xFF during start-up | 0x50, 0x60, 0xFF from context |
+| 0x6F | game state: 0 playing, 1 castle just generated, 0x40 caught, 0x50 shot dead, 0x60 blown up, 0xFF escaped | confirmed |
 | 0x70–0x7F | **pursuit queue**: four 4-byte entries for SS men following the player between rooms — the room-change count they have reached, ticks until their next move, bullets, grenades (see *Pursuit*) | confirmed |
 | 0x80–0xC7 | **the player's trail** in the current room, one byte per cell holding the trail clock when the player last stood there. Alerted guards walk toward the freshest stamp. Cleared on every room change. | confirmed |
 | 0xC0 + room | order in which rooms were entered (overlaps the tail of the trail area for low room numbers) | confirmed |
@@ -81,7 +81,7 @@ confirmed, routine `0x109E`).
 
 | Type | Fields |
 |---|---|
-| 0x10 guard, 0x20 SS, 0x40 body | A standing guard is two cells tall: he fills his cell and the one below. A body fills one cell — when a guard dies his position moves down a row to the floor cell. · 1 current cell · 2 direction of travel · 4, 5 the two cells the guard patrols between (the game picks the longest straight run from where he stands, routine `0x2B9C`) · 6 has a vest · 7 bullets · 8 grenades · 9 keys carried (bit mask) · 10 bit 0: held up at gunpoint · 11 low nibble = another slot he is dealing with, high nibble = how far along (partly understood) · 12 flags: 0x80 alerted (he hunts you along your trail; an SS man will also follow you out of the room — an ordinary guard never does), 0x10 already raised the alarm · 13, 14 screen x, y (x = col×4 + 6, y = row×2 + 3). Searching swaps your bullets for his if he has more, takes one grenade, and ORs his keys into header 0x59. |
+| 0x10 guard, 0x20 SS, 0x40 body | A standing guard is two cells tall: he fills his cell and the one below. A body fills one cell — when a guard dies his position moves down a row to the floor cell. · 1 current cell · 2 direction of travel · 4, 5 the two cells the guard patrols between (the game picks the longest straight run from where he stands, routine `0x2B9C`) · 6 has a vest · 7 bullets · 8 grenades · 9 keys carried (bit mask) · 3 direction he is aiming · 10 tick counter (he acts on every other tick) · 11 the door he is working: low nibble = the door's slot, high nibble = stage (open it, walk through, shut it) · 12 flags: 0x80 alerted (he hunts you along your trail; an SS man will also follow you out of the room — an ordinary guard never does), 0x10 held up at gunpoint, 0x08 SS man has been hit once · 13, 14 screen x, y (x = col×4 + 6, y = row×2 + 3). Searching swaps your bullets for his if he has more, takes one grenade, and ORs his keys into header 0x59. |
 | 0x30 chest (one cell) | 2 contents (below; 0 = empty) · 3 quantity · 4 seconds to unlock (0 = unlocked) · 5 0xFF while being emptied |
 | 0x50 door | 2 key bits still needed · 3 shut flag (0 = open) · 4 original key bits. Keys open it only if you hold **every** bit; each shot at the lock knocks out a random selection of bits. It spans two rows (the cell and the cell below). |
 | 0x70 spare guard | A complete guard record (position, direction, patrol cells, screen position) with a type no code path handles — every switch on the type covers only 0x00–0x50. One sits in slot 4 of every template. It is never drawn, moved or converted, so it has no effect on play. |
@@ -149,3 +149,72 @@ chance of a new SS man — 10 bullets, 3 grenades — walking in at your entry c
 when he appears or when you enter a room with a living guard.
 
 **New castle, room 1.** Any SS in the first room are demoted to ordinary guards.
+
+## Rules of play
+
+Read from the code; routine addresses in brackets.
+
+**Being seen (`0x213A`, `0x4DDE`).** Guards do nothing about you until you first move or draw
+your gun after entering a room. Each tick a guard looks along the direction he faces and along one
+other direction chosen at random. If the line reaches you he is alerted, and so is every other
+guard and SS man in the room, with a shout. **In uniform, an ordinary guard who is not already
+alerted does not look at all. SS always look.** An alerted guard needs one tick to turn his aim on
+you and fires on the next.
+
+**What else raises the alarm.** Firing your gun (`0x43CB`); a grenade going off (`0x43DF`);
+trying to search a guard who is not held up (`0x4D91`); taking your gun off a guard you were
+holding up (`0x43F3`). In every case the whole room is alerted at once.
+
+**Holding up (`0x2415`, `0x2F40`).** A guard who walks into you while your gun points at him puts
+his hands up and freezes. While he is held up you can search him — SS included. Holster the gun or
+aim elsewhere and he drops his hands and the room is alerted.
+
+**Searching (`0x34DB`, `0x3566`).** Six seconds. You swap bullet counts if he has more, take one
+grenade if you have fewer than three, and gain his keys. If he is an SS man with a vest and you
+have none you are told so; pressing U instead of the space bar spends ten seconds taking it. **Taking the
+vest turns him into an ordinary guard.**
+
+**Being caught (`0x2470`).** Any alerted guard, or any SS man alerted or not, who walks into you
+when you are not holding him up catches you.
+
+**Being shot (`0x4E59`).** You are two cells tall. A bullet that reaches your upper cell kills
+1 time in 8 whether or not you wear a vest. A bullet that reaches your lower cell kills 1 time in
+4 without a vest and 1 time in 256 with one.
+
+**Your bullets (`0x7C03`, `0x4FF4`, `0x50F8`).** A shot lands when a random byte is at or below your
+aim value (header 0x4B). An ordinary guard dies from one hit and leaves a body. An SS man dies from
+a hit only about 1 time in 8; otherwise nothing happens to him.
+
+**Grenades (`0x55FC`, `0x5713`, `0x58A7`).**
+- A guard or SS man in the blast cell is erased outright: no body, nothing to search.
+- The four walls of the blast cell are removed, along with the matching sides of the neighbouring
+  cells. The room's outer walls are never removed. The change is saved with the room.
+- If you are in the blast cell (or it is your lower cell) you are blown up. If you are next to it
+  you survive but **lose your uniform and your vest**.
+
+**Shooting chests (`0x3E09`).**
+- Locked chest, bullet: the unlock time is ANDed with a random byte, so it can only fall; at zero
+  the chest opens. A locked chest never explodes from a bullet.
+- Unlocked chest, bullet: bullets explode 1 time in 2, cannonballs 3 in 4, grenades always. Anything
+  else just loses one item per shot until the chest is empty.
+- Any chest, grenade: bullets, grenades and cannonballs explode; anything else is destroyed.
+- An explosion blows you up wherever you are standing.
+
+**Chest items (`0x3B32`).** Bratwurst and sauerkraut add 1 to your aim whichever way they taste.
+Schnapps and liebfraumilch cut your aim to three quarters. Cannonballs are too heavy to lift.
+**Medals do nothing at all**: their handler is the empty one, and nothing counts them.
+
+**How a game ends (`0xFE3`, `0x8F4`, `0xD34`).**
+
+| Ending | Rank score | Next castle |
+|---|---|---|
+| Escaped without the plans | +16 | a new castle is generated |
+| Escaped with the plans | +32 | a new castle is generated |
+| Caught, or shot dead | −1 | Private: the same castle as you left it, from room 1. Corporal and up: the castle restored from `BACKUP`, as it was first generated. |
+| Blown up | −1 | **a new castle is generated** |
+
+The score is held between 16 and 240; every 32 points is a rank.
+
+**Speed.** The game never reads the clock. Every pause is a counted empty loop (`0x4910`), and the
+"seconds" on chests and searches are loop counts too, so everything scales with processor speed.
+The timer chip is touched only to pitch the speaker.
