@@ -1,9 +1,41 @@
+import json
+import os
+import sys
 import tkinter as tk
-from tkinter import ttk
+from tkinter import filedialog, messagebox, ttk
 import time
 
-save_game_path = '/home/chris/dosbox/cw/CASTLE'
-# todo: add file chooser dialog
+# The save file is chosen with a file dialog (File > Set Save Game Location) and remembered here
+# between runs. A path given on the command line takes precedence:  python3 wolfenhelper.py CASTLE
+CONFIG_PATH = os.path.join(os.path.expanduser('~'), '.wolfenhelper.json')
+MIN_CASTLE_SIZE = 61 * 0x100     # header record + 60 rooms; the real file is 0x3FF4 bytes
+
+
+def load_saved_path():
+    try:
+        with open(CONFIG_PATH) as f:
+            return json.load(f).get('save_game_path')
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def remember_path(path):
+    try:
+        with open(CONFIG_PATH, 'w') as f:
+            json.dump({'save_game_path': path}, f)
+    except OSError as e:
+        print("Could not remember the save game location: {}".format(e))
+
+
+def castle_problem(path):
+    """Return None if path looks like a CASTLE save, otherwise a sentence saying why not."""
+    try:
+        size = os.path.getsize(path)
+    except OSError as e:
+        return "Cannot read {}:\n{}".format(path, e.strerror or e)
+    if size < MIN_CASTLE_SIZE:
+        return "{} is only {} bytes; a CASTLE save is 16,372.".format(path, size)
+    return None
 
 
 class Castle:
@@ -322,17 +354,62 @@ class MainWindow(tk.Tk):
         tk.Tk.__init__(self)
         self.info_msg_text = tk.StringVar()
         self.status_msg_text = tk.StringVar()
-        self.status_msg_text.set('this is the status bar!')
         self.map_notebook = ttk.Notebook(self)
 
-        self.castle = Castle(save_game_path)
         self.title("Castle Wolfenhelper")
+        path = self.initial_save_path()
+        if path is None:           # nothing chosen: there is nothing to show
+            self.destroy()
+            raise SystemExit("No save game selected.")
+        self.castle = Castle(path)
+        self.status_msg_text.set(path)
 
         self.init_menu()
         self.init_frames()
 
     def do_nothing(self):
         print("doing nothing")
+
+    def ask_save_path(self, start=None):
+        """Show the file chooser until a usable CASTLE file is picked. Returns None on Cancel."""
+        while True:
+            start_dir = os.path.dirname(start) if start else os.path.expanduser('~')
+            path = filedialog.askopenfilename(
+                parent=self, title="Choose the Castle Wolfenstein save file (CASTLE)",
+                initialdir=start_dir if os.path.isdir(start_dir) else os.path.expanduser('~'),
+                initialfile="CASTLE",
+                filetypes=[("Castle Wolfenstein save", "CASTLE castle *.CASTLE"), ("All files", "*")])
+            if not path:
+                return None
+            problem = castle_problem(path)
+            if problem is None:
+                return path
+            messagebox.showerror("Not a CASTLE save", problem, parent=self)
+            start = path
+
+    def initial_save_path(self):
+        """Command-line argument, then the remembered location, then the file chooser."""
+        if len(sys.argv) > 1:
+            problem = castle_problem(sys.argv[1])
+            if problem is None:
+                remember_path(os.path.abspath(sys.argv[1]))
+                return os.path.abspath(sys.argv[1])
+            messagebox.showerror("Not a CASTLE save", problem, parent=self)
+        saved = load_saved_path()
+        if saved and castle_problem(saved) is None:
+            return saved
+        path = self.ask_save_path(saved)
+        if path:
+            remember_path(path)
+        return path
+
+    def set_save_location(self):
+        path = self.ask_save_path(self.castle.get_filename())
+        if path:
+            self.castle.set_filename(path)
+            remember_path(path)
+            self.status_msg_text.set(path)
+            self.refresh_data()
 
     def fix_chests(self):
         self.castle.fix_chests()
@@ -353,7 +430,7 @@ class MainWindow(tk.Tk):
 
         FileMenu = tk.Menu(menubar, tearoff=0)
         menubar.add_cascade(label="File", menu=FileMenu)
-        FileMenu.add_command(label="Set Save Game Location", command=self.do_nothing)  # todo: implement file chooser
+        FileMenu.add_command(label="Set Save Game Location", command=self.set_save_location)
         FileMenu.add_command(label="Refresh", command=self.refresh_data)
         FileMenu.add_command(label="Set Auto-Refresh", command=self.do_nothing)  # todo: dialog box to refresh every X seconds
         FileMenu.add_separator()

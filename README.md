@@ -12,6 +12,10 @@ Initial commit, we got a long way to go.  Please feel free to help.
 run with:<br>
 `python3 wolfenhelper.py`
 
+The first run asks for your `CASTLE` save file and remembers it in `~/.wolfenhelper.json`.
+Change it later with File > Set Save Game Location, or pass a path:
+`python3 wolfenhelper.py /path/to/CASTLE`
+
 ## castlemap.py (2026)
 
 Headless reader for the `CASTLE` save: prints every room's exits, chests (contents and lock time),
