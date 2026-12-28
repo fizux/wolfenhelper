@@ -148,6 +148,11 @@ living guard (bodies do not count). Once that count passes four, every tick has 
 chance of a new SS man — 10 bullets, 3 grenades — walking in at your entry cell. The count resets
 when he appears or when you enter a room with a living guard.
 
+Play-tested 2026-12-28 (screen recording plus a save): standing for about 100 s in the third
+guard-free room in a row produced nothing; after one room with a living guard and then six
+guard-free entries, an SS man walked in at the entry cell about 9 s into the sixth room. The save
+shows him as type 0x20 with 10 bullets, 3 grenades and the alerted flag set.
+
 **New castle, room 1.** Any SS in the first room are demoted to ordinary guards.
 
 ## Rules of play
