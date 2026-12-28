@@ -151,7 +151,8 @@ when he appears or when you enter a room with a living guard.
 Play-tested 2026-12-28 (screen recording plus a save): standing for about 100 s in the third
 guard-free room in a row produced nothing; after one room with a living guard and then six
 guard-free entries, an SS man walked in at the entry cell about 9 s into the sixth room. The save
-shows him as type 0x20 with 10 bullets, 3 grenades and the alerted flag set.
+shows him as type 0x20 with 10 bullets, 3 grenades and the alerted flag set. He said phrase W as
+he came in.
 
 **New castle, room 1.** Any SS in the first room are demoted to ordinary guards.
 
@@ -281,7 +282,7 @@ The words are identified by ear from the WAV files, not from the code; blanks ar
 | C |  | an alerted guard within five cells as you leave the room; also in the caught ending |
 | P |  | an SS man sets off after you as you leave |
 | S |  | a pursuing SS man walks in |
-| W |  | a patrolling SS man walks in; you try to search a guard who is not held up; an SS man survives a hit |
+| W | "Was ist los?" | a patrolling SS man walks in; you try to search a guard who is not held up; an SS man survives a hit |
 | D |  | you are caught; you are shot dead |
 | U | "Auf Wiedersehen" | the caught ending |
 | E, Y | wordless cries | the two death cries of a guard |
