@@ -239,6 +239,11 @@ along their patrol lines between the screenshot and the save.
 The chest decodes as contents 0, and it was indeed empty when opened; an unopened empty chest
 is drawn closed like any other.
 
+**Matches the author's play memory (2026-12-28).** Three rules read from the code agree with how
+the game was remembered from the 1980s: a Private who is caught restarts in room 1 of the same
+castle with dead guards and opened chests as he left them; an SS man whose vest is taken behaves
+as an ordinary guard; and surviving your own grenade at close range costs you uniform and vest.
+
 ## The other files
 
 | File | Format |
