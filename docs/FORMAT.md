@@ -227,6 +227,12 @@ bullets — bodies block only guards. The space bar acts on whatever is in your 
 failing that on whatever your gun points at. Moving, re-aiming or firing cancels an action in
 progress.
 
+**Checked against the screen (2026-12-28).** A DOSBox screenshot of room 34 and a save taken
+seconds later agree with this document on every wall segment, both exits, the stairs, the chest
+cell, the door (a vertical bar in the middle of its cell, two rows tall) and the player (the
+cell is the head; the body fills the row below). The two guards had each walked on a cell or so
+along their patrol lines between the screenshot and the save.
+
 ## The other files
 
 | File | Format |

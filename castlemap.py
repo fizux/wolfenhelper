@@ -201,6 +201,10 @@ class Castle:
                         dr.ellipse([ox + cw // 2 - 6, oy + 2, ox + cw // 2 + 6, oy + tall * ch - 2], fill=fill)
                         if o.keys:
                             dr.text((ox + cw // 2 - 3, oy + 3), 'k', fill=(0, 0, 0))
+                if n == self.room:      # the player: two cells tall, like a guard (cell = head)
+                    px, py = x + (self.cell & 7) * cw, y + ((self.cell & 0x78) >> 3) * ch
+                    dr.ellipse([px + cw // 2 - 6, py + 2, px + cw // 2 + 6, py + 2 * ch - 2],
+                               fill=(255, 230, 60), outline=(60, 200, 90), width=2)
                 label = '%d' % n + ('' if not r.stairs else '   stairs to %d' % r.stairs)
                 dr.text((x + 2, y + rh + 3), label, fill=(235, 220, 70) if r.stairs else (170, 170, 180))
                 # connectors, drawn from the real opening in one room to the real opening in the next
