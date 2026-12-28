@@ -248,16 +248,18 @@ guards have differently pitched voices. A record is: the file offset of the next
 (0 ends the chain), the id (the letter with its top bit set), then run lengths — wait about
 (n+2)/2 delay loops and flip the speaker; 0xFE waits without flipping; 0xFF ends the phrase.
 
-| Letter | When it plays |
-|---|---|
-| H | a guard sees you and raises the alarm |
-| A | a guard you were holding up is released |
-| K | a guard puts his hands up |
-| F | a guard fires while other guards are in the room |
-| C | an alerted guard within five cells as you leave the room; also in the caught ending |
-| P | an SS man sets off after you as you leave |
-| S | a pursuing SS man walks in |
-| W | a patrolling SS man walks in; you try to search a guard who is not held up; an SS man survives a hit |
-| D | you are caught; you are shot dead |
-| U | the caught ending |
-| E, Y | the two death cries of a guard |
+The words are identified by ear from the WAV files, not from the code; blanks are not yet identified.
+
+| Letter | Probably says | When it plays |
+|---|---|---|
+| H | "Halt!" | a guard sees you and raises the alarm |
+| A | "Achtung!" | a guard you were holding up is released |
+| K |  | a guard puts his hands up |
+| F |  | a guard fires while other guards are in the room |
+| C |  | an alerted guard within five cells as you leave the room; also in the caught ending |
+| P |  | an SS man sets off after you as you leave |
+| S |  | a pursuing SS man walks in |
+| W |  | a patrolling SS man walks in; you try to search a guard who is not held up; an SS man survives a hit |
+| D |  | you are caught; you are shot dead |
+| U | "Auf Wiedersehen" | the caught ending |
+| E, Y | wordless cries | the two death cries of a guard |
