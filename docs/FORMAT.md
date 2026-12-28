@@ -236,6 +236,8 @@ seconds later agree with this document on every wall segment, both exits, the st
 cell, the door (a vertical bar in the middle of its cell, two rows tall) and the player (the
 cell is the head; the body fills the row below). The two guards had each walked on a cell or so
 along their patrol lines between the screenshot and the save.
+The chest decodes as contents 0, and it was indeed empty when opened; an unopened empty chest
+is drawn closed like any other.
 
 ## The other files
 
