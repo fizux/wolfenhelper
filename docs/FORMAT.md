@@ -221,6 +221,10 @@ everything scales with processor speed. The timer chip is programmed only to pit
 The one thing the game reads from the clock is the low byte of the BIOS tick count, as a source
 of randomness (`0x3A1`).
 
+**Measured (2026-12-28).** In DOSBox 0.74-3 at 160 cycles, a chest set to 250 "seconds" took 98 s
+by stopwatch (twice), and one set to 64 took 25 s: about **0.39 s per count** at that setting.
+The display shows the stored value first, then counts down.
+
 **Moving and acting (`0x7341` main loop, `0x66AC`).** You are two cells tall. You are stopped by
 walls, shut doors, intact chests, guards and SS. **You walk straight over bodies**, and so do
 bullets — bodies block only guards. The space bar acts on whatever is in your own cells, or
