@@ -1,0 +1,19 @@
+# The live map server.  `docker compose up -d --build`, then open http://<this machine>:8765/
+# Optional settings go in a .env file beside this one:
+#   WOLF_TOKEN=some-secret     only a helper started with --token some-secret may send snapshots
+#   WOLF_BIND=192.168.1.10     listen on one address instead of all of them
+name: wolfenhelper
+
+services:
+  live:
+    build:
+      context: .
+      dockerfile: live/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WOLF_BIND:-0.0.0.0}:8765:8765"
+    environment:
+      WOLF_TOKEN: "${WOLF_TOKEN:-}"
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }

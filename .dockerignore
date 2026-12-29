@@ -1,0 +1,8 @@
+samples
+out
+.venv
+.git
+.env
+.superpowers
+.idea
+__pycache__

@@ -250,6 +250,28 @@ the game was remembered from the 1980s: a Private who is caught restarts in room
 castle with dead guards and opened chests as he left them; an SS man whose vest is taken behaves
 as an ordinary guard; and surviving your own grenade at close range costs you uniform and vest.
 
+## Reading a running game
+
+The game writes `CASTLE` only when play is left — Esc ("Saving the game") or the end of a game —
+and when a castle is generated (every caller of the save routine `0xDE8`). Nothing is written
+on a room change, so the current state exists only in memory. The live map (`live/`) reads it
+from the DOSBox process:
+
+| Data segment offset | What is there |
+|---|---|
+| `0x82` | the record of the room the player is in — **live** |
+| `0x182` | the header record — **live** |
+| `0x2BD` | the whole castle file (0x3FF4 bytes). Its header and its copy of the current room are stale; they are written back when the player changes rooms. |
+| `0x4AF1` | the occupancy table (72 bytes) |
+| `0x91C6` | the constant strings `072684`, `castle`, `vocab`, `wolf.chr`, each NUL-terminated — a marker for finding the data segment |
+
+So the castle "as of now" is the block at `0x2BD` with record 0 replaced by `0x182` and the
+current room's record replaced by `0x82`. A real castle is recognised by bytes 0x49–0x4D of
+rooms 1–60, which are the same in every castle.
+
+While a chest is being unlocked its own field 4 counts down (`0x390C`), so the number on the
+screen is the number in the room record.
+
 ## The other files
 
 | File | Format |

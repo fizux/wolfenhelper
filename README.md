@@ -28,6 +28,43 @@ The file format, as recovered from the game executable, is written up in `docs/F
 `re/cgapix.py` turns the title and escape pictures into PNGs, and `re/vocab.py` writes the
 game's speech out as WAV files.
 
+## Live map (2026)
+
+A map that follows the game while you play: open it in a browser tab beside DOSBox, or on any
+other machine on your network. It shows the room you are in with the guards moving, chest
+timers counting down, all five floors, what you carry, and any SS men on your trail. A switch
+on the page chooses between showing everything the game knows and showing only what you have
+seen (visited rooms, unlocked chests, no guard loot).
+
+It has two parts, both plain Python with no packages to install:
+
+1. **The server** draws the page. Run it anywhere on your network:
+   - with Docker: `docker compose up -d --build`
+   - or directly: `python live/server.py`
+
+   Then open `http://<that machine>:8765/`.
+2. **The helper** runs on the Windows PC where DOSBox is playing the game:
+
+   `python live\helper.py --server http://<server address>:8765`
+
+   Start it before or after the game. It finds the game inside the DOSBox process and sends a
+   copy of its memory to the server a few times a second. It only ever **reads** memory — it
+   cannot change your game, and it needs no administrator rights.
+
+If the server is reachable by other people, set `WOLF_TOKEN` for the server (in a `.env` file
+beside `docker-compose.yml`, or in the environment) and give the helper the same value with
+`--token`.
+
+Other options:
+- `python live/server.py --file /path/to/CASTLE` shows a saved game instead, with no helper.
+- `python live/helper.py --server ... --from-save /path/to/CASTLE` sends a saved game through
+  the helper, to try everything out without DOSBox.
+- `--dump FILE` makes the helper write its first memory snapshot to a file, for troubleshooting.
+- `--process NAME` if your DOSBox program is not called `dosbox.exe`.
+
+Tests: `python3 -m unittest discover -s tests` (and `node tests/test_filter.js` for the page's
+reveal filter).
+
 ## dosbox / dosbox-x sample config
 in dosbox_settings/ :<br>
 - dosbox.conf goes in my home directory and mounts the dosbox directory as c: in DOS
