@@ -104,7 +104,10 @@ Chest contents and the seconds needed to take them (tables at `DS:0x961E` and `D
 | 5 | medals | 2 | 14 | cannonballs | 50 |
 | 15 | **war plans** | 2 | | | |
 
-Taking bullets tops you up to 10 and subtracts what you took from the chest's quantity.
+Taking bullets from a chest (`0x3B9D`) adds them to yours: you are topped up to 10 and the chest
+keeps the rest, or, if it holds less than you are missing, you get all of them and it is left
+empty. (Searching a guard is different: his bullets *replace* yours, and only if he has more.)
+Grenades (`0x3C33`) come out one at a time, and not at all once you hold 3.
 
 ## Movement, bodies and pursuit
 

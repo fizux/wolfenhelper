@@ -44,7 +44,30 @@ function opening(room, side) {
   return cells.length ? [cells[0], cells[cells.length - 1] + 1] : null;
 }
 
-if (typeof module !== 'undefined') module.exports = { filterState, opening };
+/* Rooms whose chests hold something the player is short of: no vest, no uniform, fewer than 2
+ * grenades, fewer than 5 bullets.  Returns { room number: ['vest', 'uniform', 'grenades', 'bullets'] }
+ * with only the kinds found there.  The game adds a chest's bullets to yours (up to 10), so any
+ * chest with bullets left helps. */
+function supplies(state) {
+  const out = {}, p = state.player;
+  if (!p || !state.rooms) return out;
+  const short = { vest: !p.vest, uniform: !p.uniform, grenades: p.grenades < 2, bullets: p.bullets < 5 };
+  const kind = { 1: 'bullets', 9: 'bullets', 2: 'grenades', 10: 'grenades', 3: 'uniform', 11: 'uniform',
+                 4: 'vest', 12: 'vest' };
+  for (const [num, room] of Object.entries(state.rooms)) {
+    const found = new Set();
+    for (const o of room.objects || []) {
+      const k = o.kind === 'chest' && kind[o.contents];
+      if (!k || !short[k]) continue;
+      if ((k === 'bullets' || k === 'grenades') && !(o.quantity > 0)) continue;
+      found.add(k);
+    }
+    if (found.size) out[num] = ['vest', 'uniform', 'grenades', 'bullets'].filter((k) => found.has(k));
+  }
+  return out;
+}
+
+if (typeof module !== 'undefined') module.exports = { filterState, opening, supplies };
 
 /* ---------------------------------------------------------------- the page */
 if (typeof document !== 'undefined') (function () {
@@ -57,7 +80,7 @@ if (typeof document !== 'undefined') (function () {
     body: '#825f46', player: '#ffe63c', playerEdge: '#3cc85a', alert: '#ff3030', held: '#ffe63c',
     doorOpen: '#3cc85a', doorHave: '#ffbe28', doorMissing: '#ff7814', plans: '#ff50dc',
     useful: '#3caa50', other: '#465a46', secret: '#555564', current: '#ffffff', viewing: '#5ac8ff',
-    entry: 'rgba(90, 200, 255, 0.16)', passage: '#3cdc6e', barrier: '#7a4a1e',
+    entry: 'rgba(90, 200, 255, 0.16)', passage: '#3cdc6e', supply: '#35e0d0', barrier: '#7a4a1e',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -272,6 +295,8 @@ if (typeof document !== 'undefined') (function () {
     const ch = Math.max(2, Math.min(rhMax / 9, rwMax / (8 * 1.6))), cw = ch * 1.6;
     const rw = cw * 8, rh = ch * 9;
     hits = [];
+    const need = supplies(state);
+    const SHORT = { vest: 'Ve', uniform: 'Un', grenades: 'Gr', bullets: 'Bu' };
     let y = 0;
     ctx.textBaseline = 'middle';
     for (const f of floors.slice().reverse()) {
@@ -296,6 +321,7 @@ if (typeof document !== 'undefined') (function () {
         if (row === 0 && !room.south) ctx.fillRect(x - gap, bottom, rw + 2 * gap, gap);
         hits.push({ x: x, y: ry, w: rw, h: rh + label, num: num });
         let edge = null;
+        if (need[num]) edge = C.supply;
         if (num === state.plans_room) edge = C.plans;
         if (num === viewing) edge = C.viewing;
         if (num === state.player.room) edge = C.current;
@@ -306,6 +332,10 @@ if (typeof document !== 'undefined') (function () {
         if (num === state.plans_room) { text += ' PLANS'; colour = C.plans; }
         ctx.fillStyle = colour; ctx.font = '10px monospace'; ctx.textAlign = 'left';
         ctx.fillText(text, x, ry + rh + label / 2 + 2, rw);
+        if (need[num]) {
+          ctx.fillStyle = C.supply; ctx.font = 'bold 10px monospace'; ctx.textAlign = 'right';
+          ctx.fillText(need[num].map((k) => SHORT[k]).join(' '), x + rw, ry + rh + label / 2 + 2, rw);
+        }
       }
       y += f.rows * (rh + label + gap) + 4;
     }
@@ -331,6 +361,12 @@ if (typeof document !== 'undefined') (function () {
     if (state.will_follow) {
       parts.push('<span class="warn">SS here who will follow you out: <b>' + state.will_follow + '</b></span>');
     }
+    const need = supplies(state), wanted = [];
+    for (const k of ['vest', 'uniform', 'grenades', 'bullets']) {
+      const where = Object.keys(need).filter((n) => need[n].includes(k)).map(Number).sort((a, b) => a - b);
+      if (where.length) wanted.push(k + ' in room' + (where.length > 1 ? 's ' : ' ') + '<b>' + where.join(', ') + '</b>');
+    }
+    if (wanted.length) parts.push('<span class="supply">Chests you could use: ' + wanted.join('; ') + '</span>');
     if (p.plans) parts.push('<span class="plans">You have the WAR PLANS</span>');
     else if (state.plans_room) parts.push('<span class="plans">Plans: room <b>' + state.plans_room + '</b></span>');
     else parts.push('<span class="off">Plans: not found yet</span>');

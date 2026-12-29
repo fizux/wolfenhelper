@@ -1,6 +1,6 @@
 // Checks the reveal filter of the page.  Run: node tests/test_filter.js
 const assert = require('assert');
-const { filterState, opening } = require('../live/static/map.js');
+const { filterState, opening, supplies } = require('../live/static/map.js');
 
 const state = () => ({
   seq: 3, source: 'live',
@@ -80,6 +80,31 @@ assert.deepStrictEqual(filterState({ seq: 0, source: 'none', age: null }, 'visit
   assert.strictEqual(opening(room, 'south'), null);
   assert.strictEqual(opening({ hidden: true, grid: null }, 'east'), null);
   assert.strictEqual(opening(undefined, 'east'), null);
+}
+
+// supplies(): rooms whose chests hold something the player is short of
+{
+  const chest = (contents, quantity, extra) => Object.assign({ kind: 'chest', contents, quantity, lock: 0 }, extra);
+  const world = (player, objects) => ({
+    player: Object.assign({ room: 1, bullets: 10, grenades: 3, vest: true, uniform: true }, player),
+    rooms: { 1: { objects: [] }, 2: { objects }, 3: { hidden: true, objects: [] } },
+  });
+  const all = [chest(1, 6), chest(10, 2), chest(3, 1), chest(12, 1), chest(7, 1)];
+  assert.deepStrictEqual(supplies(world({}, all)), {});                      // short of nothing
+  assert.deepStrictEqual(supplies(world({ vest: false }, all)), { 2: ['vest'] });
+  assert.deepStrictEqual(supplies(world({ uniform: false }, all)), { 2: ['uniform'] });
+  assert.deepStrictEqual(supplies(world({ grenades: 1 }, all)), { 2: ['grenades'] });
+  assert.deepStrictEqual(supplies(world({ grenades: 2 }, all)), {});         // 2 grenades is enough
+  assert.deepStrictEqual(supplies(world({ bullets: 4 }, all)), { 2: ['bullets'] });
+  assert.deepStrictEqual(supplies(world({ bullets: 5 }, all)), {});          // 5 bullets is enough
+  // a chest's bullets are added to yours, so any bullets at all help; an empty one does not
+  assert.deepStrictEqual(supplies(world({ bullets: 4 }, [chest(9, 2)])), { 2: ['bullets'] });
+  assert.deepStrictEqual(supplies(world({ bullets: 4 }, [chest(9, 0)])), {});
+  assert.deepStrictEqual(supplies(world({ grenades: 0 }, [chest(2, 0)])), {});
+  // a chest whose contents are hidden (visited-only mode) is never counted
+  assert.deepStrictEqual(supplies(world({ vest: false }, [chest(null, null, { secret: true })])), {});
+  assert.deepStrictEqual(supplies(world({ bullets: 0, vest: false }, [chest(1, 5), chest(4, 1)])), { 2: ['vest', 'bullets'] });
+  assert.deepStrictEqual(supplies({ seq: 0 }), {});
 }
 
 console.log('filter tests passed');
