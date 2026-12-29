@@ -1,6 +1,6 @@
 // Checks the reveal filter of the page.  Run: node tests/test_filter.js
 const assert = require('assert');
-const { filterState } = require('../live/static/map.js');
+const { filterState, opening } = require('../live/static/map.js');
 
 const state = () => ({
   seq: 3, source: 'live',
@@ -65,5 +65,21 @@ assert.ok(!filterState(odd, 'visited').rooms['2'].hidden);
 
 // a state with no castle in it passes through
 assert.deepStrictEqual(filterState({ seq: 0, source: 'none', age: null }, 'visited'), { seq: 0, source: 'none', age: null });
+
+// opening(): where the gap in a room's outer wall is, in cells, on each side
+{
+  const grid = new Array(72).fill(0);
+  for (let r = 0; r < 9; r++) { grid[r * 8] |= 1; grid[r * 8 + 7] |= 2; }
+  for (let c = 0; c < 8; c++) { grid[c] |= 4; grid[64 + c] |= 8; }
+  grid[3 * 8 + 7] &= ~2; grid[4 * 8 + 7] &= ~2;        // east opening, rows 3-4
+  grid[5] &= ~4; grid[6] &= ~4;                        // north opening, columns 5-6
+  const room = { grid };
+  assert.deepStrictEqual(opening(room, 'east'), [3, 5]);
+  assert.deepStrictEqual(opening(room, 'north'), [5, 7]);
+  assert.strictEqual(opening(room, 'west'), null);
+  assert.strictEqual(opening(room, 'south'), null);
+  assert.strictEqual(opening({ hidden: true, grid: null }, 'east'), null);
+  assert.strictEqual(opening(undefined, 'east'), null);
+}
 
 console.log('filter tests passed');

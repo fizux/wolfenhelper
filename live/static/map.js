@@ -31,7 +31,20 @@ function filterState(state, mode) {
   });
 }
 
-if (typeof module !== 'undefined') module.exports = { filterState };
+/* Where the gap in a room's outer wall is on one side: [first cell, one past the last cell],
+ * counted down the west/east sides and across the north/south ones.  null if there is none or
+ * the room's walls are not known. */
+function opening(room, side) {
+  if (!room || !room.grid) return null;
+  const g = room.grid, cells = [];
+  if (side === 'west') { for (let r = 0; r < 9; r++) if (!(g[r * 8] & 1)) cells.push(r); }
+  else if (side === 'east') { for (let r = 0; r < 9; r++) if (!(g[r * 8 + 7] & 2)) cells.push(r); }
+  else if (side === 'north') { for (let c = 0; c < 8; c++) if (!(g[c] & 4)) cells.push(c); }
+  else { for (let c = 0; c < 8; c++) if (!(g[64 + c] & 8)) cells.push(c); }
+  return cells.length ? [cells[0], cells[cells.length - 1] + 1] : null;
+}
+
+if (typeof module !== 'undefined') module.exports = { filterState, opening };
 
 /* ---------------------------------------------------------------- the page */
 if (typeof document !== 'undefined') (function () {
@@ -44,7 +57,7 @@ if (typeof document !== 'undefined') (function () {
     body: '#825f46', player: '#ffe63c', playerEdge: '#3cc85a', alert: '#ff3030', held: '#ffe63c',
     doorOpen: '#3cc85a', doorHave: '#ffbe28', doorMissing: '#ff7814', plans: '#ff50dc',
     useful: '#3caa50', other: '#465a46', secret: '#555564', current: '#ffffff', viewing: '#5ac8ff',
-    entry: 'rgba(90, 200, 255, 0.16)',
+    entry: 'rgba(90, 200, 255, 0.16)', passage: '#3cdc6e', barrier: '#8f97b8',
   };
 
   const $ = (id) => document.getElementById(id);
@@ -218,15 +231,40 @@ if (typeof document !== 'undefined') (function () {
       (viewing ? ' \u00b7 <a id="follow">back to the room you are in (' + state.player.room + ')</a>' : '');
     if (viewing) $('follow').onclick = () => { viewing = null; draw(); };
     const ASPECT = 1.6;                                 // a cell is about 1.6 times as wide as tall
-    const ch = Math.min((h - 8) / 9, (w - 8) / (8 * ASPECT)), cw = ch * ASPECT;
-    drawRoom(ctx, state, room, (w - cw * 8) / 2, (h - ch * 9) / 2, cw, ch, true);
+    const M = 34;                                       // room for the exit markers around the room
+    const ch = Math.min((h - 2 * M) / 9, (w - 2 * M) / (8 * ASPECT)), cw = ch * ASPECT;
+    const x = (w - cw * 8) / 2, y = (h - ch * 9) / 2, rw = cw * 8, rh = ch * 9;
+    drawRoom(ctx, state, room, x, y, cw, ch, true);
+    // the exits: a green bar across each doorway and the room it leads to, outside the wall
+    const T = 7;
+    ctx.fillStyle = C.passage; ctx.font = 'bold 15px monospace'; ctx.textBaseline = 'middle';
+    for (const side of ['west', 'east', 'north', 'south']) {
+      const to = room[side];
+      if (!to) continue;
+      const across = side === 'north' || side === 'south';
+      const o = opening(room, side) || (across ? [3, 5] : [3.5, 5.5]);
+      const name = to === ESCAPE ? 'OUT' : String(to);
+      if (across) {
+        const ox = x + o[0] * cw, ow = (o[1] - o[0]) * cw, oy = side === 'north' ? y - T - 2 : y + rh + 2;
+        ctx.fillRect(ox, oy, ow, T);
+        ctx.textAlign = 'center';
+        ctx.fillText((side === 'north' ? '\u25b2 ' : '\u25bc ') + name, ox + ow / 2,
+                     side === 'north' ? y - T - 14 : y + rh + T + 14);
+      } else {
+        const oy = y + o[0] * ch, oh = (o[1] - o[0]) * ch, ox = side === 'west' ? x - T - 2 : x + rw + 2;
+        ctx.fillRect(ox, oy, T, oh);
+        ctx.textAlign = side === 'west' ? 'right' : 'left';
+        ctx.fillText(name, side === 'west' ? x - T - 5 : x + rw + T + 5, oy + oh / 2 + 9);
+        ctx.fillText(side === 'west' ? '\u25c0' : '\u25b6', side === 'west' ? x - T - 5 : x + rw + T + 5, oy + oh / 2 - 9);
+      }
+    }
   }
 
   function drawCastle(state) {
     const [ctx, w, h] = fit(castleCanvas);
     const floors = state.floors.map((f, i) => ({ first: f[0], last: f[1], width: f[2], n: i + 1,
                                                  rows: Math.ceil((f[1] - f[0] + 1) / f[2]) }));
-    const title = 15, label = 11, gap = 5;
+    const title = 15, label = 11, gap = 8;
     const rowsTotal = floors.reduce((s, f) => s + f.rows, 0);
     // room height from the space left after titles, labels and gaps; width from the widest floor
     const rhMax = (h - floors.length * title - rowsTotal * (label + gap)) / rowsTotal;
@@ -246,6 +284,36 @@ if (typeof document !== 'undefined') (function () {
         const col = (num - f.first) % f.width, row = Math.floor((num - f.first) / f.width);
         const x = left + col * (rw + gap), ry = y + (f.rows - 1 - row) * (rh + label + gap);
         drawRoom(ctx, state, room, x, ry, cw, ch, false);
+        // what lies between this room and its neighbours: a green passage where the fixed castle
+        // plan joins them, a thick bar where it does not
+        const col0 = col, B = 3;
+        if (col0 < f.width - 1 && num < f.last) {
+          const next = state.rooms[String(num + 1)];
+          if (room.east === num + 1) {
+            const o = opening(room, 'east') || opening(next, 'west') || [3.5, 5.5];
+            ctx.fillStyle = C.passage;
+            ctx.fillRect(x + rw, ry + o[0] * ch, gap, (o[1] - o[0]) * ch);
+          } else {
+            ctx.fillStyle = C.barrier;
+            ctx.fillRect(x + rw + (gap - B) / 2, ry, B, rh);
+          }
+        }
+        if (num + f.width <= f.last) {
+          const above = state.rooms[String(num + f.width)];
+          if (room.north === num + f.width) {
+            const o = opening(room, 'north') || opening(above, 'south') || [3, 5];
+            ctx.fillStyle = C.passage;
+            ctx.fillRect(x + o[0] * cw, ry - gap, (o[1] - o[0]) * cw, gap);
+          } else {
+            ctx.fillStyle = C.barrier;
+            ctx.fillRect(x, ry - gap + (gap - B) / 2, rw, B);
+          }
+        }
+        if (room.east === ESCAPE) {
+          const o = opening(room, 'east') || [3.5, 5.5];
+          ctx.fillStyle = C.passage;
+          ctx.fillRect(x + rw, ry + o[0] * ch, gap, (o[1] - o[0]) * ch);
+        }
         hits.push({ x: x, y: ry, w: rw, h: rh + label, num: num });
         let edge = null;
         if (num === state.plans_room) edge = C.plans;
