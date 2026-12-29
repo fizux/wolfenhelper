@@ -11,9 +11,11 @@ it needs no administrator rights and no packages beyond Python itself.
     --dump FILE          also write the first memory snapshot to FILE (for troubleshooting)
 """
 import argparse
+import http.client
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -55,6 +57,8 @@ class WindowsReader:
         self.ctypes = ctypes
         self.name = process_name.lower()
         self.handle, self.base, self.where, self.last_scan = None, None, '', None
+        self.problem = ''        # why the game has not been found, in words
+        self.candidate = None    # memory at the first marker found that was not a castle
 
         class ProcessEntry(ctypes.Structure):
             _fields_ = [('dwSize', wintypes.DWORD), ('cntUsage', wintypes.DWORD),
@@ -127,8 +131,8 @@ class WindowsReader:
             addr = base + size
 
     def find(self, handle):
-        """The data-segment address of a running game in this process, or None."""
-        overlap = len(layout.MARKER) - 1
+        """(data-segment address of a running game or None, how many markers were seen)."""
+        overlap, markers = len(layout.MARKER) - 1, 0
         for start, size in self.regions(handle):
             offset = 0
             while offset < size:
@@ -136,11 +140,14 @@ class WindowsReader:
                 chunk = self.read(handle, start + offset, want)
                 if chunk:
                     for base in layout.find_bases(chunk, start + offset):
+                        markers += 1
                         span = self.read(handle, base, layout.SPAN_LEN)
                         if span and layout.valid_span(span):
-                            return base
+                            return base, markers
+                        if span and self.candidate is None:
+                            self.candidate = span
                 offset += CHUNK
-        return None
+        return None, markers
 
     def close(self):
         if self.handle:
@@ -148,17 +155,26 @@ class WindowsReader:
         self.handle = self.base = None
 
     def scan(self):
-        for pid in self.pids():
+        pids = self.pids()
+        self.problem = 'no %s process is running' % self.name
+        for pid in pids:
             handle = self.k.OpenProcess(self.PROCESS_QUERY_INFORMATION | self.PROCESS_VM_READ,
                                         False, pid)
             if not handle:
+                self.problem = ('Windows refused access to %s (process %d, error %d)'
+                                % (self.name, pid, self.ctypes.get_last_error()))
                 continue
-            base = self.find(handle)
+            base, markers = self.find(handle)
             if base is not None:
-                self.handle, self.base = handle, base
+                self.handle, self.base, self.problem = handle, base, ''
                 self.where = 'DOSBox process %d, data segment at 0x%X' % (pid, base)
                 return
             self.k.CloseHandle(handle)
+            self.problem = (
+                '%s is running (process %d) but Castle Wolfenstein is not loaded in it'
+                % (self.name, pid) if not markers else
+                'found the game program in %s (process %d, %d place(s)) but no castle where one '
+                'was expected' % (self.name, pid, markers))
 
     def read_span(self):
         if self.handle is None:
@@ -178,6 +194,8 @@ class WindowsReader:
 
 def make_poster(server, token=None):
     """A function that sends one span to the server; it raises OSError if that fails."""
+    if '://' not in server:
+        server = 'http://' + server
     url = server.rstrip('/') + '/api/snapshot'
     headers = {'Content-Type': 'application/octet-stream'}
     if token:
@@ -194,7 +212,16 @@ def make_poster(server, token=None):
 def run(reader, post, interval=0.25, heartbeat=5.0, dump=None, sleep=time.sleep,
         clock=time.monotonic, log=print, max_polls=None):
     """Poll `reader` and `post` each span that changed (and one every `heartbeat` seconds)."""
-    status, server_ok, sent, sent_at, polls = None, True, None, None, 0
+    status, problem, server_ok, sent, sent_at, retry_at, polls = None, '', True, None, None, None, 0
+
+    def write_dump(data, what):
+        try:
+            with open(dump, 'wb') as f:
+                f.write(data)
+            log('wrote %s to %s' % (what, dump))
+        except OSError as e:
+            log('could not write %s (%s)' % (dump, e))
+
     while max_polls is None or polls < max_polls:
         polls += 1
         try:
@@ -206,28 +233,41 @@ def run(reader, post, interval=0.25, heartbeat=5.0, dump=None, sleep=time.sleep,
                 log('waiting for the game (start Castle Wolfenstein in DOSBox)...' if status is None
                     else 'lost the game; looking for it again...')
                 status = 'waiting'
+            why = getattr(reader, 'problem', '')
+            if why and why != problem:
+                log('  ' + why)
+                problem = why
+            candidate = getattr(reader, 'candidate', None)
+            if dump and candidate:
+                write_dump(candidate, 'the memory that was not a castle')
+                dump = None
         else:
             if status != 'found':
                 where = getattr(reader, 'where', '')
                 log('found the game%s: player in room %d'
                     % (' (%s)' % where if where else '', span[layout.HEADER_DS + 0x40]))
-                status = 'found'
+                status, problem = 'found', ''
                 if dump:
-                    with open(dump, 'wb') as f:
-                        f.write(span)
+                    write_dump(span, 'the first snapshot')
                     dump = None
             now = clock()
-            if span != sent or now - sent_at >= heartbeat:
+            due = span != sent or now - sent_at >= heartbeat
+            if due and (retry_at is None or now >= retry_at):
                 try:
                     post(span)
-                except OSError as e:
+                except urllib.error.HTTPError as e:
+                    if server_ok:
+                        log('the server refused the snapshot (%s)%s; trying again every %g s...'
+                            % (e, ': check --token' if e.code == 403 else '', heartbeat))
+                    server_ok, retry_at = False, now + heartbeat
+                except (OSError, http.client.HTTPException, ValueError) as e:
                     if server_ok:
                         log('cannot reach the server (%s); still trying...' % e)
                     server_ok = False
                 else:
                     if not server_ok:
                         log('connected again')
-                    server_ok, sent, sent_at = True, span, now
+                    server_ok, sent, sent_at, retry_at = True, span, now, None
         sleep(interval)
 
 

@@ -10,29 +10,34 @@ B = span_from_save(make_castle(room=4))
 
 
 class FakeReader:
-    def __init__(self, results):
-        self.results = list(results)
+    def __init__(self, results, problems=(), candidate=None):
+        self.results, self.problems, self.candidate = list(results), list(problems), candidate
+        self.problem = ''
 
     def read_span(self):
+        if self.problems:
+            self.problem = self.problems.pop(0) if len(self.problems) > 1 else self.problems[0]
         return self.results.pop(0) if len(self.results) > 1 else self.results[0]
 
 
 class Harness:
     """Runs helper.run() against a scripted reader with a fake clock."""
 
-    def __init__(self, results, polls, fail_posts=0, **kw):
+    def __init__(self, results, polls, fail_posts=0, error=None, problems=(), candidate=None, **kw):
         from live import helper
         self.now, self.posts, self.logs, self.fail = 0.0, [], [], fail_posts
-        helper.run(FakeReader(results), self.post, sleep=self.sleep, clock=lambda: self.now,
-                   log=self.logs.append, max_polls=polls, **kw)
+        self.error, self.attempts = error or OSError('server is down'), 0
+        helper.run(FakeReader(results, problems, candidate), self.post, sleep=self.sleep,
+                   clock=lambda: self.now, log=self.logs.append, max_polls=polls, **kw)
 
     def sleep(self, seconds):
         self.now += seconds
 
     def post(self, span):
+        self.attempts += 1
         if self.fail:
             self.fail -= 1
-            raise OSError('server is down')
+            raise self.error
         self.posts.append((self.now, span))
 
     @property
@@ -76,6 +81,37 @@ class RunLoop(unittest.TestCase):
     def test_logs_where_the_player_is(self):
         h = Harness([A], 1)
         self.assertEqual(h.count('room 3'), 1)
+
+    def test_says_why_it_is_waiting(self):
+        h = Harness([None], 6, problems=['no dosbox.exe process is running'] * 3
+                    + ['DOSBox is running but the game is not loaded'])
+        self.assertEqual(h.count('no dosbox.exe process is running'), 1)
+        self.assertEqual(h.count('the game is not loaded'), 1)
+
+    def test_dumps_what_it_found_when_it_is_not_a_castle(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'span')
+            h = Harness([None], 3, candidate=b'not a castle', dump=path)
+            with open(path, 'rb') as f:
+                self.assertEqual(f.read(), b'not a castle')
+            self.assertEqual(h.count(path), 1)
+
+    def test_unwritable_dump_does_not_stop_it(self):
+        h = Harness([A], 2, dump=os.path.join(tempfile.gettempdir(), 'no-such-dir-wolf', 'span'))
+        self.assertEqual(h.sent, [A])
+        self.assertEqual(h.count('could not write'), 1)
+
+    def test_garbage_from_the_server_does_not_stop_it(self):
+        import http.client
+        h = Harness([A], 3, fail_posts=1, error=http.client.BadStatusLine('junk'))
+        self.assertEqual(h.sent, [A])
+
+    def test_refusal_names_the_token_and_backs_off(self):
+        import urllib.error
+        refused = urllib.error.HTTPError('http://x', 403, 'Forbidden', None, None)
+        h = Harness([A], 40, fail_posts=99, error=refused)
+        self.assertEqual(h.count('--token'), 1)
+        self.assertLessEqual(h.attempts, 3)
 
     def test_dump(self):
         with tempfile.TemporaryDirectory() as d:
@@ -122,9 +158,11 @@ class Posting(unittest.TestCase):
         url = 'http://127.0.0.1:%d' % server.server_address[1]
         make_poster(url + '/', 't')(A)
         self.assertEqual(server.hub.seq, 1)
+        make_poster(url[len('http://'):], 't')(A)      # the address typed without http://
+        self.assertEqual(server.hub.seq, 2)
         with self.assertRaises(OSError):
             make_poster(url, 'wrong')(A)
-        self.assertEqual(server.hub.seq, 1)
+        self.assertEqual(server.hub.seq, 2)
 
 
 if __name__ == '__main__':
