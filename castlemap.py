@@ -111,7 +111,8 @@ class Castle:
         if isinstance(source, (bytes, bytearray)):
             self.data, name = bytes(source), 'this data'
         else:
-            self.data, name = open(source, 'rb').read(), source
+            with open(source, 'rb') as f:
+                self.data, name = f.read(), source
         if len(self.data) < 61 * RECORD:
             raise ValueError('%s is too short to be a CASTLE file' % name)
         h = self.data
