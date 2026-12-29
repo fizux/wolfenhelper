@@ -1,1 +1,29 @@
-<!doctype html><title>placeholder</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Castle Wolfenstein — live map</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Castle Wolfenstein <span>live map</span></h1>
+  <div id="banner" hidden></div>
+  <label class="switch" title="Visited only hides rooms you have not entered, locked chests' contents and what guards carry">
+    <input type="checkbox" id="reveal"> <span>Show everything</span>
+  </label>
+</header>
+<main>
+  <section id="room-pane">
+    <div id="room-title"></div>
+    <canvas id="room"></canvas>
+  </section>
+  <section id="castle-pane">
+    <canvas id="castle"></canvas>
+  </section>
+</main>
+<footer id="status"></footer>
+<script src="map.js"></script>
+</body>
+</html>

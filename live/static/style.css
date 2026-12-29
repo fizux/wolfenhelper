@@ -1,0 +1,39 @@
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex; flex-direction: column;
+  background: #0e0e12; color: #d8d8e0;
+  font: 14px/1.4 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  overflow: hidden;
+}
+header {
+  display: flex; align-items: center; gap: 16px;
+  padding: 6px 14px; border-bottom: 1px solid #26262f;
+}
+h1 { font-size: 15px; margin: 0; font-weight: 600; white-space: nowrap; }
+h1 span { color: #8a8a99; font-weight: 400; }
+#banner {
+  flex: 1; text-align: center; padding: 2px 10px; border-radius: 4px;
+  background: #4a3410; color: #ffd27a;
+}
+#banner.bad { background: #5a1c1c; color: #ffb0b0; }
+#banner.info { background: #16303a; color: #9fdcf0; }
+.switch { margin-left: auto; cursor: pointer; user-select: none; white-space: nowrap; }
+main { flex: 1; display: flex; min-height: 0; }
+#room-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 8px 6px 8px 14px; }
+#room-title { height: 22px; color: #b9b9c6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#room-title b { color: #fff; }
+#room-title a { color: #5ac8ff; cursor: pointer; text-decoration: underline; }
+#room { flex: 1; min-height: 0; width: 100%; }
+#castle-pane { flex: 0 0 34%; max-width: 520px; min-width: 240px; padding: 8px 14px 8px 6px; }
+#castle { width: 100%; height: 100%; cursor: pointer; }
+body.stale canvas { opacity: 0.35; }
+footer {
+  display: flex; flex-wrap: wrap; gap: 4px 22px;
+  padding: 7px 14px; border-top: 1px solid #26262f; min-height: 36px;
+}
+footer span b { color: #fff; font-weight: 600; }
+footer .on { color: #6fdc8c; }
+footer .off { color: #6a6a78; }
+footer .warn { color: #ff8a8a; }
+footer .plans { color: #ff70dc; }
