@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from castlemap import Castle          # noqa: E402
 from live import layout               # noqa: E402
+from live.journal import changes      # noqa: E402
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 STATIC = {
@@ -34,13 +35,18 @@ PING_SECONDS = 15
 class Hub:
     """The latest decoded castle, and a way for event streams to wait for the next one."""
 
-    def __init__(self):
+    def __init__(self, journal=None):
+        self.journal = journal        # called with one line for each change in a live game
         self.changed = threading.Condition()
         self.seq, self.source, self.decoded, self.received = 0, 'none', {}, None
 
     def publish(self, castle_bytes, source):
         decoded = Castle(castle_bytes).to_dict()
         with self.changed:
+            if self.journal and source == 'live':
+                stamp = time.strftime('%Y-%m-%d %H:%M:%S ')
+                for line in changes(self.decoded, decoded):
+                    self.journal(stamp + line)
             self.seq += 1
             self.source, self.decoded, self.received = source, decoded, time.monotonic()
             self.changed.notify_all()
@@ -137,9 +143,9 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
 
 
-def make_server(bind='0.0.0.0', port=8765, token=None, castle_file=None):
+def make_server(bind='0.0.0.0', port=8765, token=None, castle_file=None, journal=None):
     server = Server((bind, port), Handler)
-    server.hub, server.token, server.castle_file = Hub(), token or None, castle_file
+    server.hub, server.token, server.castle_file = Hub(journal), token or None, castle_file
     if castle_file:
         with open(castle_file, 'rb') as f:
             server.hub.publish(f.read(), 'file')
@@ -152,7 +158,8 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--file', help='show this CASTLE save instead of waiting for the helper')
     a = ap.parse_args()
-    server = make_server(a.bind, a.port, os.environ.get('WOLF_TOKEN'), a.file)
+    server = make_server(a.bind, a.port, os.environ.get('WOLF_TOKEN'), a.file,
+                         journal=lambda line: print(line, flush=True))
     print('live map on http://%s:%d/  (%s)' % (
         a.bind, a.port, 'showing ' + a.file if a.file else
         'snapshots need the token' if server.token else 'no token set: any helper may post'),

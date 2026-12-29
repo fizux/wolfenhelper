@@ -15,7 +15,9 @@ class ServerCase(unittest.TestCase):
 
     def setUp(self):
         from live.server import make_server
-        self.server = make_server('127.0.0.1', 0, token=self.token, castle_file=self.castle_file)
+        self.journal = []
+        self.server = make_server('127.0.0.1', 0, token=self.token, castle_file=self.castle_file,
+                                  journal=self.journal.append)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -49,6 +51,17 @@ class Snapshots(ServerCase):
         self.assertEqual((s['seq'], s['source'], s['player']['room']), (1, 'live', 7))
         self.assertTrue(0 <= s['age'] < 5)
         self.assertEqual(len(s['rooms']), 60)
+
+    def test_changes_are_journalled(self):
+        a, b = make_castle(room=7), make_castle(room=7)
+        a[0x47], b[0x47] = 10, 6
+        self.post(span_from_save(a))
+        self.post(span_from_save(a))
+        self.post(span_from_save(b))
+        self.assertEqual(len(self.journal), 2)
+        self.assertIn('start: room 7', self.journal[0])
+        self.assertTrue(self.journal[1].endswith('bullets 10 -> 6'), self.journal[1])
+        self.assertRegex(self.journal[1], r'^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ')
 
     def test_unchanged_snapshot_still_counts(self):
         span = span_from_save(make_castle(room=7))

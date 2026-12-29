@@ -43,6 +43,10 @@ It has two parts, both plain Python with no packages to install:
    - or directly: `python live/server.py`
 
    Then open `http://<that machine>:8765/`.
+
+   The server also writes a line to its output each time something in the live game changes —
+   a room change, bullets, a guard shot, a chest opened, an SS man joining the pursuit — so a
+   session can be read back afterwards (`docker compose logs live`).
 2. **The helper** runs on the Windows PC where DOSBox is playing the game:
 
    `python live\helper.py --server http://<server address>:8765`
