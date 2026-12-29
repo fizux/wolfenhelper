@@ -130,10 +130,13 @@ back in the room does not stop him once you are gone. The queue entry records:
 3. his bullets and grenades.
 
 He does not know which rooms you went through; he counts doorways. Each time his delay runs out
-he advances one room change and, if he is still behind, waits another 25 ticks for the next one.
+he advances one room change and, if he is still behind, restarts the delay at 25 for the next one.
+The delay is tested before it is decremented, so a delay of *n* lasts *n* + 1 ticks: he arrives
+`delay + 1 + 26 × (doorways behind − 1)` ticks from now, where doorways behind is header 0x4F
+minus his count.
 When his count catches up with yours he walks in **at the cell where you entered** (header 0x5A)
 as a fresh SS man with his saved bullets and grenades, already alerted, with a new random set of
-keys. So hopping back and forth through a doorway costs him 25 ticks per hop, however short the
+keys. So hopping back and forth through a doorway costs him 26 ticks per hop, however short the
 hop was — that is the window in which he seems confused.
 
 He cannot enter while you stand on the entry cell or directly above or below it, or while that

@@ -129,6 +129,14 @@ class Castle:
     def rank(self):
         return RANKS[self.rank_score >> 5]
 
+    def _pursuer(self, at_change, delay, bullets, grenades):
+        # He counts doorways: `behind` is how many room changes he still has to make. The delay runs
+        # from its value down through 0 (delay + 1 ticks), then restarts at 25 for each further one.
+        behind = (self.data[0x4F] - at_change) & 0xFF
+        eta = delay + 1 + 26 * (behind - 1) if behind else 0
+        return {'at_change': at_change, 'delay': delay, 'bullets': bullets, 'grenades': grenades,
+                'behind': behind, 'eta': eta}
+
     def to_dict(self):
         """Everything decoded, as plain JSON-ready data (used by the live map)."""
         h = self.data
@@ -144,8 +152,7 @@ class Castle:
                 'action_timer': h[0x51], 'action_slot': h[0x52], 'entry_cell': h[0x5A],
                 'room_changes': h[0x4F],
             },
-            'pursuers': [{'at_change': a, 'delay': b, 'bullets': c, 'grenades': d}
-                         for a, b, c, d in self.pursuers],
+            'pursuers': [self._pursuer(*q) for q in self.pursuers],
             'plans_room': plans[0] if plans else None,
             'floors': [list(f) for f in FLOORS],
             'rooms': {str(n): r.to_dict() for n, r in self.rooms.items()},

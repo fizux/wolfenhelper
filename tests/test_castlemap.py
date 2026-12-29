@@ -68,9 +68,20 @@ class ToDict(unittest.TestCase):
 
     def test_pursuers(self):
         raw = make_castle()
-        raw[0x70:0x74] = bytes([4, 12, 10, 3])
-        self.assertEqual(Castle(raw).to_dict()['pursuers'],
-                         [{'at_change': 4, 'delay': 12, 'bullets': 10, 'grenades': 3}])
+        raw[0x4F] = 6                               # the player has changed rooms 6 times
+        raw[0x70:0x74] = bytes([4, 12, 10, 3])      # two doorways behind
+        raw[0x74:0x78] = bytes([5, 7, 9, 0])        # one doorway behind
+        raw[0x78:0x7C] = bytes([6, 25, 8, 0])       # caught up, waiting to walk in
+        self.assertEqual(Castle(raw).to_dict()['pursuers'], [
+            {'at_change': 4, 'delay': 12, 'bullets': 10, 'grenades': 3, 'behind': 2, 'eta': 39},
+            {'at_change': 5, 'delay': 7, 'bullets': 9, 'grenades': 0, 'behind': 1, 'eta': 8},
+            {'at_change': 6, 'delay': 25, 'bullets': 8, 'grenades': 0, 'behind': 0, 'eta': 0}])
+
+    def test_pursuer_count_wraps(self):
+        raw = make_castle()
+        raw[0x4F] = 1
+        raw[0x70:0x74] = bytes([255, 0, 10, 0])
+        self.assertEqual(Castle(raw).to_dict()['pursuers'][0]['behind'], 2)
 
     def test_to_dict_is_json(self):
         d = Castle(make_castle()).to_dict()

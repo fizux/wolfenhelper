@@ -274,7 +274,9 @@ if (typeof document !== 'undefined') (function () {
     parts.push('<span>Aim <b>' + Math.round(p.aim * 100 / 255) + '%</b></span>');
     if (state.pursuers.length) {
       parts.push('<span class="warn">SS pursuing: <b>' + state.pursuers.length + '</b> (' +
-        state.pursuers.map((q) => q.delay + ' ticks').join(', ') + ')</span>');
+        state.pursuers.map((q) => q.behind
+          ? q.behind + (q.behind === 1 ? ' room' : ' rooms') + ' behind, here in ' + q.eta + ' ticks'
+          : 'at the door').join('; ') + ')</span>');
     } else {
       parts.push('<span class="off">SS pursuing: none</span>');
     }
