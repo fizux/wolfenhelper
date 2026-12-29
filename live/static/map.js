@@ -285,27 +285,15 @@ if (typeof document !== 'undefined') (function () {
         const col = (num - f.first) % f.width, row = Math.floor((num - f.first) / f.width);
         const x = left + col * (rw + gap), ry = y + (f.rows - 1 - row) * (rh + label + gap);
         drawRoom(ctx, state, room, x, ry, cw, ch, false);
-        // The castle plan, the same in every castle: a solid brown wall round every room, run
-        // through the corners so the walls join up, and broken only where a doorway leads on.
-        const top = ry - gap, bottom = ry + rh + label, side = bottom + gap - top;
-        const wallV = (bx, o) => {
-          if (!o) { ctx.fillRect(bx, top, gap, side); return; }
-          ctx.fillRect(bx, top, gap, ry + o[0] * ch - top);
-          ctx.fillRect(bx, ry + o[1] * ch, gap, bottom + gap - (ry + o[1] * ch));
-        };
-        const wallH = (by, o) => {
-          if (!o) { ctx.fillRect(x - gap, by, rw + 2 * gap, gap); return; }
-          ctx.fillRect(x - gap, by, o[0] * cw + gap, gap);
-          ctx.fillRect(x + o[1] * cw, by, rw + gap - o[1] * cw, gap);
-        };
+        // The castle plan, the same in every castle: a solid brown wall on every side of a room
+        // that has no doorway, run through the corners so the walls join up.  A side with a
+        // doorway gets no wall at all.
+        const top = ry - gap, bottom = ry + rh + label;
         ctx.fillStyle = C.barrier;
-        const lastCol = col === f.width - 1 || num === f.last;
-        wallV(x + rw, !room.east ? null : opening(room, 'east') ||
-              (lastCol ? null : opening(state.rooms[String(num + 1)], 'west')) || [3.5, 5.5]);
-        wallH(top, !room.north ? null : opening(room, 'north') ||
-              opening(state.rooms[String(num + f.width)], 'south') || [3, 5]);
-        if (col === 0) wallV(x - gap, null);
-        if (row === 0) wallH(bottom, null);
+        if (!room.east) ctx.fillRect(x + rw, top, gap, bottom + gap - top);
+        if (!room.north) ctx.fillRect(x - gap, top, rw + 2 * gap, gap);
+        if (col === 0 && !room.west) ctx.fillRect(x - gap, top, gap, bottom + gap - top);
+        if (row === 0 && !room.south) ctx.fillRect(x - gap, bottom, rw + 2 * gap, gap);
         hits.push({ x: x, y: ry, w: rw, h: rh + label, num: num });
         let edge = null;
         if (num === state.plans_room) edge = C.plans;
