@@ -53,6 +53,22 @@ class Obj:
     bullets = property(lambda s: s.raw[7])
     grenades = property(lambda s: s.raw[8])
     keys = property(lambda s: s.raw[9])
+    held_up = property(lambda s: bool(s.raw[12] & 0x10))
+
+    def to_dict(self):
+        kind = {GUARD: 'guard', SS: 'ss', CHEST: 'chest', BODY: 'body', DOOR: 'door',
+                SPARE: 'spare'}.get(self.kind, 'unknown')
+        d = {'slot': self.slot, 'kind': kind, 'cell': self.pos, 'row': self.row, 'col': self.col}
+        if kind == 'chest':
+            item = ITEMS.get(self.contents)
+            d.update(contents=self.contents, item=item[0] if item else None,
+                     label=item[1] if item else None, quantity=self.quantity, lock=self.lock_seconds)
+        elif kind == 'door':
+            d.update(keys=self.door_keys, shut=self.door_shut)
+        elif kind in ('guard', 'ss', 'body'):
+            d.update(dir=self.raw[2], aim=self.raw[3], bullets=self.bullets, grenades=self.grenades,
+                     keys=self.keys, vest=self.has_vest, alerted=self.alerted, held_up=self.held_up)
+        return d
 
 
 class Room:
@@ -82,12 +98,22 @@ class Room:
             for i in range(0x48): g[i] &= ~STAIRS & 0xFF
         return g
 
+    def to_dict(self):
+        return {'num': self.num, 'grid': list(self.grid()), 'west': self.west, 'east': self.east,
+                'north': self.north, 'south': self.south, 'stairs': self.stairs,
+                'visits': self.visits, 'template': self.template,
+                'objects': [o.to_dict() for o in self.objects]}
+
 
 class Castle:
-    def __init__(self, path):
-        self.data = open(path, 'rb').read()
+    def __init__(self, source):
+        """`source` is the path of a CASTLE file, or its contents as bytes."""
+        if isinstance(source, (bytes, bytearray)):
+            self.data, name = bytes(source), 'this data'
+        else:
+            self.data, name = open(source, 'rb').read(), source
         if len(self.data) < 61 * RECORD:
-            raise ValueError('%s is too short to be a CASTLE file' % path)
+            raise ValueError('%s is too short to be a CASTLE file' % name)
         h = self.data
         self.room, self.cell = h[0x40], h[0x43]
         self.bullets, self.grenades = h[0x47], h[0x48]
@@ -101,6 +127,28 @@ class Castle:
     @property
     def rank(self):
         return RANKS[self.rank_score >> 5]
+
+    def to_dict(self):
+        """Everything decoded, as plain JSON-ready data (used by the live map)."""
+        h = self.data
+        plans = [n for n, r in self.rooms.items()
+                 if any(o.kind == CHEST and o.contents == 15 for o in r.objects)]
+        return {
+            'player': {
+                'room': self.room, 'cell': self.cell, 'row': (self.cell & 0x78) >> 3,
+                'col': self.cell & 7, 'move_dir': h[0x41], 'aim_dir': h[0x42],
+                'bullets': self.bullets, 'grenades': self.grenades, 'uniform': self.uniform,
+                'vest': self.vest, 'keys': self.keys, 'plans': bool(self.plans), 'rank': self.rank,
+                'rank_score': self.rank_score, 'aim': self.accuracy, 'state': self.state,
+                'action_timer': h[0x51], 'action_slot': h[0x52], 'entry_cell': h[0x5A],
+                'room_changes': h[0x4F],
+            },
+            'pursuers': [{'at_change': a, 'delay': b, 'bullets': c, 'grenades': d}
+                         for a, b, c, d in self.pursuers],
+            'plans_room': plans[0] if plans else None,
+            'floors': [list(f) for f in FLOORS],
+            'rooms': {str(n): r.to_dict() for n, r in self.rooms.items()},
+        }
 
     @staticmethod
     def floor_of(n):
