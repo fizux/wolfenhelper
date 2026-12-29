@@ -77,6 +77,26 @@ class ToDict(unittest.TestCase):
             {'at_change': 5, 'delay': 7, 'bullets': 9, 'grenades': 0, 'behind': 1, 'eta': 8},
             {'at_change': 6, 'delay': 25, 'bullets': 8, 'grenades': 0, 'behind': 0, 'eta': 0}])
 
+    def test_will_follow_counts_alerted_armed_ss_in_the_room(self):
+        raw = make_castle(room=1)
+        ss = [0x20, 9, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0x80]
+        put_obj(raw, 1, 0, ss)                                      # alerted, armed: follows
+        put_obj(raw, 1, 1, ss[:12] + [0])                           # not alerted
+        put_obj(raw, 1, 2, ss[:7] + [0] + ss[8:])                   # no bullets
+        put_obj(raw, 1, 3, [0x10] + ss[1:])                         # ordinary guard
+        put_obj(raw, 2, 0, ss)                                      # another room
+        self.assertEqual(Castle(raw).to_dict()['will_follow'], 1)
+
+    def test_will_follow_is_limited_by_free_queue_places(self):
+        raw = make_castle(room=1)
+        ss = [0x20, 9, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0x80]
+        put_obj(raw, 1, 0, ss)
+        put_obj(raw, 1, 1, ss)
+        raw[0x4F] = 9
+        for i in range(3):
+            raw[0x70 + 4 * i:0x74 + 4 * i] = bytes([8, 5, 1, 0])
+        self.assertEqual(Castle(raw).to_dict()['will_follow'], 1)
+
     def test_pursuer_count_wraps(self):
         raw = make_castle()
         raw[0x4F] = 1

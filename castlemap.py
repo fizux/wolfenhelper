@@ -153,6 +153,11 @@ class Castle:
                 'room_changes': h[0x4F],
             },
             'pursuers': [self._pursuer(*q) for q in self.pursuers],
+            # SS men in this room who will be queued to follow when the player walks out
+            # (routine 0x4CB5: alerted, bullets left, and a free place in the queue of four)
+            'will_follow': min(4 - len(self.pursuers),
+                               sum(1 for o in self.rooms[self.room].objects
+                                   if o.kind == SS and o.alerted and o.bullets)) if self.room in self.rooms else 0,
             'plans_room': plans[0] if plans else None,
             'floors': [list(f) for f in FLOORS],
             'rooms': {str(n): r.to_dict() for n, r in self.rooms.items()},

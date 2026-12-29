@@ -129,6 +129,9 @@ back in the room does not stop him once you are gone. The queue entry records:
 2. a delay of twice his distance from you, in game ticks,
 3. his bullets and grenades.
 
+So an SS man is not in the queue while you are still in his room: the ones who will follow are
+the alerted SS in the room with bullets left, up to the number of free places.
+
 He does not know which rooms you went through; he counts doorways. Each time his delay runs out
 he advances one room change and, if he is still behind, restarts the delay at 25 for the next one.
 The delay is tested before it is decremented, so a delay of *n* lasts *n* + 1 ticks: he arrives
@@ -221,6 +224,11 @@ Schnapps and liebfraumilch cut your aim to three quarters. Cannonballs are too h
 | Escaped with the plans | +32 | a new castle is generated |
 | Caught, or shot dead | −1 | Private: the same castle as you left it, from room 1. Corporal and up: the castle restored from `BACKUP`, as it was first generated. |
 | Blown up | −1 | **a new castle is generated** |
+
+Every restart, same castle or not, runs the player reset (`0x47A3`): room 1, 10 bullets, no
+grenades, no uniform, no vest, no keys, a fresh random aim, the pursuit queue emptied, and any SS
+in room 1 demoted to ordinary guards. A Private's castle is otherwise untouched: bodies stay
+bodies and opened chests stay open.
 
 The score is held between 16 and 240; every 32 points is a rank.
 

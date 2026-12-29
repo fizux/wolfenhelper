@@ -280,6 +280,9 @@ if (typeof document !== 'undefined') (function () {
     } else {
       parts.push('<span class="off">SS pursuing: none</span>');
     }
+    if (state.will_follow) {
+      parts.push('<span class="warn">SS here who will follow you out: <b>' + state.will_follow + '</b></span>');
+    }
     if (p.plans) parts.push('<span class="plans">You have the WAR PLANS</span>');
     else if (state.plans_room) parts.push('<span class="plans">Plans: room <b>' + state.plans_room + '</b></span>');
     else parts.push('<span class="off">Plans: not found yet</span>');
