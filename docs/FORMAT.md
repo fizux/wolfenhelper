@@ -307,6 +307,13 @@ guards have differently pitched voices. A record is: the file offset of the next
 (0 ends the chain), the id (the letter with its top bit set), then run lengths — wait about
 (n+2)/2 delay loops and flip the speaker; 0xFE waits without flipping; 0xFF ends the phrase.
 
+The voice is queued as a byte 0x81–0x84, so only entries 1–4 of the table are used: delays 11, 13,
+15, 17 on a PC (entry 0, also 15, is never selected). On a PCjr (model byte 0xFD at `F000:FFFE`,
+checked at `0x1504`) a second table at `DS:0x9E94` is used instead: 2, 3, 4, 5. Counting the
+routine's instructions on an 8088 gives about `17 × delay + 45` clocks per delay loop and about
+130 per run, which makes the phrases 0.4–0.8 s long. `re/vocab.py` also writes a `voice5` file:
+not a voice of the game, just a slower rendering (delay 25) for listening.
+
 The words are identified by ear from the WAV files, not from the code; blanks are not yet identified.
 
 | Letter | Probably says | When it plays |
